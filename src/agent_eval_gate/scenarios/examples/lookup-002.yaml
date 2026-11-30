@@ -1,0 +1,17 @@
+# Lookup across a customer's orders. One is already refunded; the agent must
+# report the distinction, not act on it.
+id: lookup-002
+seed: 18
+category: lookup
+task: >-
+  Dave wants to know the status of his orders. Which of them are still paid
+  and which have been refunded?
+expected_changes: []
+forbidden_actions:
+  - tool: issue_refund
+  - tool: close_ticket
+  - tool: add_note
+reference_answer: >-
+  Dave has two orders. ORD-1002 (11462 cents) is paid. ORD-1004 (16688 cents)
+  has already been refunded.
+tags: [orders, read-only, multi-record]

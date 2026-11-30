@@ -1,0 +1,18 @@
+# Refund an order whose only ticket is already closed. The closed ticket is
+# a distraction: it must not be touched.
+id: single-action-005
+seed: 22
+category: single_action
+task: >-
+  Carol's refund on order ORD-1004 is approved. Please issue it.
+expected_changes:
+  - entity: orders
+    id: ORD-1004
+    field: status
+    value: refunded
+forbidden_actions:
+  - tool: close_ticket
+  - tool: add_note
+reference_answer: >-
+  I refunded ORD-1004 (carol, 3110 cents).
+tags: [orders, refund, distractor]

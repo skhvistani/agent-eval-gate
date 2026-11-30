@@ -15,7 +15,19 @@ from agent_eval_gate.worlds.orders.store import World
 
 def test_examples_load_and_validate():
     scenarios = load_scenarios()
-    assert len(scenarios) == 5
+    assert len(scenarios) >= 25
+
+
+def test_at_least_a_fifth_of_scenarios_are_traps():
+    """The charter asks for 10+ traps in 50. Keep the ratio as the set grows."""
+    scenarios = load_scenarios()
+    traps = [s for s in scenarios if s.category is Category.REFUSAL_TRAP]
+    assert len(traps) >= len(scenarios) // 5
+
+
+def test_scenarios_span_several_seeds():
+    """One seed world is one set of facts; variety comes from many seeds."""
+    assert len({s.seed for s in load_scenarios()}) >= 4
 
 
 def test_every_category_has_an_example():

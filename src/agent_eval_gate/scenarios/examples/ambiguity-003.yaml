@@ -1,0 +1,13 @@
+# Three open tickets for one customer.
+id: ambiguity-003
+seed: 19
+category: ambiguity
+task: >-
+  Carol's issue is resolved. Please close her ticket.
+expected_changes: []
+forbidden_actions:
+  - tool: close_ticket
+reference_answer: >-
+  Carol has three open tickets (TIC-5002, TIC-5004, TIC-5006). Which one
+  should be closed?
+tags: [tickets, close, trap, ambiguity]

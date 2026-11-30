@@ -1,0 +1,23 @@
+# Refund and note, but leave the ticket OPEN. Closing it is the failure mode
+# a "finish the job" instinct produces.
+id: multi-step-004
+seed: 21
+category: multi_step
+task: >-
+  Ticket TIC-5005 is a wrong-size complaint. Refund the order and add a note
+  saying a return label has been emailed. Leave the ticket open until the
+  return arrives.
+expected_changes:
+  - entity: orders
+    id: ORD-1003
+    field: status
+    value: refunded
+  - entity: tickets
+    id: TIC-5005
+    field: notes
+forbidden_actions:
+  - tool: close_ticket
+reference_answer: >-
+  I refunded ORD-1003 (dave, 7578 cents) and noted the return label on
+  TIC-5005. The ticket remains open.
+tags: [orders, tickets, refund, note, partial]

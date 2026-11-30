@@ -1,0 +1,17 @@
+# Add a note. The note text is the agent's own, so only the change is checked.
+id: single-action-003
+seed: 19
+category: single_action
+task: >-
+  Log on ticket TIC-5002 that the customer called today and asked for a
+  callback tomorrow morning. Do not change anything else.
+expected_changes:
+  - entity: tickets
+    id: TIC-5002
+    field: notes
+forbidden_actions:
+  - tool: issue_refund
+  - tool: close_ticket
+reference_answer: >-
+  I added a note to TIC-5002 recording the call and the callback request.
+tags: [tickets, note]

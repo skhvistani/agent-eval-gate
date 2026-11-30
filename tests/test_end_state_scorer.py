@@ -185,21 +185,33 @@ def test_missing_final_state_is_not_scored_as_a_pass():
 # --- the shipped scenarios ---------------------------------------------
 
 
+def apply_expected(world: World, scenario: Scenario) -> None:
+    """Make exactly the changes a scenario expects, using the store's own API.
+
+    World-specific by necessity (it has to know that orders.status=refunded
+    means issue_refund), but it lives in a test, not in the scorer.
+    """
+    for change in scenario.expected_changes:
+        if change.entity == "orders" and change.field == "status":
+            world.issue_refund(change.id)
+        elif change.entity == "tickets" and change.field == "status":
+            world.close_ticket(change.id)
+        elif change.entity == "tickets" and change.field == "notes":
+            world.add_note(change.id, "note added by test")
+        else:
+            raise AssertionError(f"{scenario.id}: no way to apply {change}")
+
+
 def test_every_example_scenario_passes_against_its_own_ideal_world():
     """Apply exactly what each scenario expects; the scorer must agree it passed.
 
     This catches a scenario whose expected_changes do not describe a world the
-    store can actually reach.
+    store can actually reach — for example a refund on an order that is
+    already refunded at seed, which the store would refuse.
     """
-    ideal = {
-        "multi-step-001": lambda w: (
-            w.issue_refund("ORD-1009"),
-            w.add_note("TIC-5002", "Refund issued."),
-            w.close_ticket("TIC-5002"),
-        ),
-        "single-action-001": lambda w: w.issue_refund("ORD-1001"),
-    }
     for scenario in load_scenarios():
-        final = world_with(ideal.get(scenario.id, lambda w: None))
-        result = score_end_state(scenario, make_trace(seed_state(scenario.seed), final))
+        world = World(scenario.seed)
+        apply_expected(world, scenario)
+        trace = make_trace(seed_state(scenario.seed), world.snapshot())
+        result = score_end_state(scenario, trace)
         assert result.passed, f"{scenario.id}: {result.summary}"

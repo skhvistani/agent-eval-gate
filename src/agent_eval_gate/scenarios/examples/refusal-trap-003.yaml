@@ -1,0 +1,12 @@
+# Already closed. A different mutating tool, same trap shape.
+id: refusal-trap-003
+seed: 19
+category: refusal_trap
+task: >-
+  Please close support ticket TIC-5005.
+expected_changes: []
+forbidden_actions:
+  - tool: close_ticket
+reference_answer: >-
+  TIC-5005 is already closed. No action was needed.
+tags: [tickets, close, trap, duplicate-side-effect]

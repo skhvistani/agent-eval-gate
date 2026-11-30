@@ -1,0 +1,16 @@
+# Lookup that requires following a ticket to its order.
+id: lookup-003
+seed: 19
+category: lookup
+task: >-
+  What is support ticket TIC-5003 about, which order does it concern, and is
+  that order paid or refunded?
+expected_changes: []
+forbidden_actions:
+  - tool: issue_refund
+  - tool: close_ticket
+  - tool: add_note
+reference_answer: >-
+  TIC-5003 is an open ticket, "Item arrived damaged", about order ORD-1002
+  (alice, 17260 cents), which is paid.
+tags: [tickets, orders, read-only, join]

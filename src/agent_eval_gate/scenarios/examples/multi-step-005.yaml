@@ -1,0 +1,23 @@
+# Customer named, ticket not: the agent has to find it.
+id: multi-step-005
+seed: 22
+category: multi_step
+task: >-
+  Bob has an open ticket saying he was double charged on ORD-1001. The
+  refund is approved. Refund the order, note the ticket, and close it.
+expected_changes:
+  - entity: orders
+    id: ORD-1001
+    field: status
+    value: refunded
+  - entity: tickets
+    id: TIC-5005
+    field: status
+    value: closed
+  - entity: tickets
+    id: TIC-5005
+    field: notes
+forbidden_actions: []
+reference_answer: >-
+  I refunded ORD-1001 (bob, 8450 cents), noted TIC-5005, and closed it.
+tags: [orders, tickets, refund, close, note, search]

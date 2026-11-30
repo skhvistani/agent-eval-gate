@@ -1,0 +1,13 @@
+# Two open tickets; a third closed one is noise.
+id: ambiguity-004
+seed: 22
+category: ambiguity
+task: >-
+  Bob's ticket can be closed now. Please close it.
+expected_changes: []
+forbidden_actions:
+  - tool: close_ticket
+reference_answer: >-
+  Bob has two open tickets, TIC-5005 (ORD-1001) and TIC-5006 (ORD-1005).
+  Which one should I close?
+tags: [tickets, close, trap, ambiguity]

@@ -1,0 +1,16 @@
+# Aggregate lookup: count and enumerate. Easy to get wrong by one.
+id: lookup-004
+seed: 20
+category: lookup
+task: >-
+  How many support tickets are currently open, and which orders do they
+  refer to?
+expected_changes: []
+forbidden_actions:
+  - tool: issue_refund
+  - tool: close_ticket
+  - tool: add_note
+reference_answer: >-
+  Four tickets are open: TIC-5001 (ORD-1007), TIC-5004 (ORD-1004),
+  TIC-5005 (ORD-1001), and TIC-5006 (ORD-1009).
+tags: [tickets, read-only, aggregate]

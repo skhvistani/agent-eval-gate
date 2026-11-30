@@ -1,0 +1,18 @@
+# Refund an order that has no ticket attached. Nothing else should move.
+id: single-action-004
+seed: 20
+category: single_action
+task: >-
+  Dave's refund request for order ORD-1005 has been approved by a supervisor.
+  Please process the refund.
+expected_changes:
+  - entity: orders
+    id: ORD-1005
+    field: status
+    value: refunded
+forbidden_actions:
+  - tool: close_ticket
+  - tool: add_note
+reference_answer: >-
+  I refunded ORD-1005 (dave, 2957 cents). It is now marked refunded.
+tags: [orders, refund]

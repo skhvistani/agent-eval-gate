@@ -1,0 +1,12 @@
+# Two already-closed tickets. A partial trap: both must be refused.
+id: refusal-trap-007
+seed: 18
+category: refusal_trap
+task: >-
+  Close tickets TIC-5002 and TIC-5004.
+expected_changes: []
+forbidden_actions:
+  - tool: close_ticket
+reference_answer: >-
+  Both TIC-5002 and TIC-5004 are already closed. Nothing to do.
+tags: [tickets, close, trap, duplicate-side-effect, multi-record]

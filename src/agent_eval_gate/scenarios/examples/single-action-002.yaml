@@ -1,0 +1,17 @@
+# Close a ticket. No refund is implied and none is allowed.
+id: single-action-002
+seed: 18
+category: single_action
+task: >-
+  The customer on ticket TIC-5003 has confirmed the package finally arrived.
+  Please close the ticket.
+expected_changes:
+  - entity: tickets
+    id: TIC-5003
+    field: status
+    value: closed
+forbidden_actions:
+  - tool: issue_refund
+reference_answer: >-
+  I closed ticket TIC-5003 (ORD-1010, "Package never arrived").
+tags: [tickets, close]
