@@ -6,10 +6,11 @@
 
 > **Status: work in progress (pre-alpha).**
 > Every component in the charter now exists and is tested, including the
-> CI gate. What is still thin is **content**: 5 scenarios against a target
-> of 50+, so the intervals below are wide and each category row is a single
-> scenario; one model, so no comparison yet; and judge calibration has its
-> machinery but **no hand labels yet**. See [Status](#status).
+> CI gate. Scenario coverage is at **27 of a 50+ target** (8 traps) across
+> six seed worlds. The published k = 5 table below predates the expansion
+> and covers only the first 5; the full suite has had a k = 1 sanity pass,
+> not a baseline. One model so far, so no comparison yet; judge calibration
+> has its machinery but **no hand labels yet**. See [Status](#status).
 
 ---
 
@@ -75,7 +76,7 @@ of what runs today:
 | Orders/refunds/tickets mock world | **Built.** Seeded, deterministic, resettable. |
 | World exposed as an MCP server | **Built.** 7 tools over stdio. |
 | Scenario schema and YAML loader | **Built.** Validated with pydantic. |
-| Example scenarios | **5**, one per category. Target is 50+. |
+| Scenarios | **27** across 6 seed worlds: 5 lookup, 5 single-action, 5 multi-step, 8 refusal-trap, 4 ambiguity. Target 50+. |
 | Claude tool-use loop with trace capture | **Built.** Hand-written on the Messages API. |
 | End-state scorer | **Built.** Change-set diff, including unexpected changes. |
 | Trajectory-rule scorer | **Built.** Forbidden, duplicate, out-of-scope calls. |
@@ -86,9 +87,9 @@ of what runs today:
 | Bootstrap confidence intervals | **Built.** Scenario-clustered; pass rate, pass^k, per-category, per-layer, paired model difference. |
 | Second model adapter | Not started. |
 | CI gate and baseline | **Built.** `gate` subcommand + nightly/manual workflow; baseline committed. |
-| Results table | **First table** below: one model, 5 scenarios, k = 5. Not yet a comparison. |
+| Results table | **First table** below: one model, the original 5 scenarios, k = 5. The 22 newer scenarios have a k = 1 sanity pass (22/22) in [`results/2026-11-30-opus5-k1-new-scenarios/`](results/2026-11-30-opus5-k1-new-scenarios/). Not yet a comparison. |
 
-Test suite: 135 tests, covering world determinism, the refusal traps,
+Test suite: 137 tests, covering world determinism, the refusal traps,
 scenario validation, the loop's mechanics against a scripted fake model, the
 scorers' behaviour on collateral damage, refused side effects, and crashed
 runs, the judge's plumbing against a scripted fake, the calibration
@@ -449,11 +450,13 @@ This is aimed at blocking a regression before it ships.
 
 ## 8. Roadmap
 
-The code is complete for v0.1; what remains is content. In order: growing
-the scenario set toward 50 with at least 10 traps, hand-labelling ~50
-(message, tool log) pairs from saved traces and publishing judge and
-baseline agreement, and a second model with the paired comparison. The
-baseline is then re-cut on the full suite.
+The code is complete for v0.1; what remains is content. In order: a second
+model run on all 27 scenarios at k = 5 and the paired comparison (a strong
+model passes every scenario on first contact, so findings will come from a
+weaker model or harder traps); re-cutting the baseline on the full suite;
+hand-labelling ~50 (message, tool log) pairs from the saved traces and
+publishing judge and baseline agreement; and the remaining scenarios to 50
+with at least 10 traps.
 
 Scenario coverage grows alongside: 5 today against a target of 50+, with at
 least 10 traps.
