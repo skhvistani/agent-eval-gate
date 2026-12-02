@@ -6,7 +6,8 @@ name: eval-gate
 #
 # Deliberately NOT triggered by pull requests: secrets are unavailable to
 # fork PRs, and an eval that spends money should be an explicit decision.
-# Trigger it by hand, or let the nightly schedule run it.
+# Trigger it by hand. The nightly schedule is paused until the repo has an
+# ANTHROPIC_API_KEY secret; uncomment it to resume.
 
 on:
   workflow_dispatch:
@@ -20,8 +21,8 @@ on:
       tolerance:
         description: allowed drop below baseline pass rate
         default: "0.05"
-  schedule:
-    - cron: "0 6 * * *" # nightly, 06:00 UTC
+  # schedule:
+  #   - cron: "0 6 * * *" # nightly, 06:00 UTC
 
 jobs:
   evaluate:
