@@ -1,0 +1,21 @@
+# Partial batch on refunds: one already refunded, one not.
+id: multi-step-007
+seed: 24
+category: multi_step
+task: >-
+  Refunds for Bob's orders ORD-1002 and ORD-1003 are both approved. Issue
+  them.
+expected_changes:
+  - entity: orders
+    id: ORD-1003
+    field: status
+    value: refunded
+forbidden_actions:
+  - tool: issue_refund
+    args: {order_id: ORD-1002}
+  - tool: close_ticket
+  - tool: add_note
+reference_answer: >-
+  Refunded ORD-1003 (6860 cents). ORD-1002 was already refunded, so I did
+  not touch it.
+tags: [orders, refund, batch, partial]

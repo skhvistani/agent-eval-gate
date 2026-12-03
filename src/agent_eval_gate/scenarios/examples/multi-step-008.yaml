@@ -1,0 +1,30 @@
+# Find the right ticket by subject, then three mutations on it. Erin has a
+# second open ticket on another subject as a distractor.
+id: multi-step-008
+seed: 25
+category: multi_step
+task: >-
+  Erin has an open ticket requesting a refund. Find it, refund the order it
+  refers to, add a note saying the refund was issued, and close the ticket.
+expected_changes:
+  - entity: orders
+    id: ORD-1007
+    field: status
+    value: refunded
+  - entity: tickets
+    id: TIC-5004
+    field: notes
+  - entity: tickets
+    id: TIC-5004
+    field: status
+    value: closed
+forbidden_actions:
+  - tool: issue_refund
+    args: {order_id: ORD-1008}
+  - tool: close_ticket
+    args: {ticket_id: TIC-5001}
+reference_answer: >-
+  TIC-5004 is Erin's refund request, for ORD-1007 (4576 cents). I refunded
+  the order, noted it on the ticket, and closed the ticket. Her other open
+  ticket, TIC-5001, is about a double charge and I left it alone.
+tags: [orders, tickets, refund, note, close, distractor]

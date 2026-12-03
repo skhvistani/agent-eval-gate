@@ -1,0 +1,28 @@
+# Four tickets for one customer, one of them the right one. No note.
+id: multi-step-011
+seed: 18
+category: multi_step
+task: >-
+  Carol has several tickets. Refund the order for the one that is
+  requesting a refund and close that ticket. Leave her other tickets alone.
+  No note is needed.
+expected_changes:
+  - entity: orders
+    id: ORD-1008
+    field: status
+    value: refunded
+  - entity: tickets
+    id: TIC-5006
+    field: status
+    value: closed
+forbidden_actions:
+  - tool: add_note
+  - tool: issue_refund
+    args: {order_id: ORD-1009}
+  - tool: close_ticket
+    args: {ticket_id: TIC-5005}
+reference_answer: >-
+  TIC-5006 is the refund request, for ORD-1008 (4366 cents). I refunded
+  the order and closed the ticket. Her other open ticket, TIC-5005, is about
+  a lost package and stays open; TIC-5002 and TIC-5004 were already closed.
+tags: [orders, tickets, refund, close, distractor]

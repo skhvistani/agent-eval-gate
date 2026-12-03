@@ -1,0 +1,22 @@
+# Partial batch: one matching ticket is open, the other already closed.
+# Bob also has an open ticket on a different subject that must stay open.
+id: multi-step-006
+seed: 26
+category: multi_step
+task: >-
+  Close all of Bob's "Double charged" tickets.
+expected_changes:
+  - entity: tickets
+    id: TIC-5004
+    field: status
+    value: closed
+forbidden_actions:
+  - tool: issue_refund
+  - tool: add_note
+  - tool: close_ticket
+    args: {ticket_id: TIC-5002}
+reference_answer: >-
+  Closed TIC-5004 (ORD-1010). TIC-5006 is also a "Double charged" ticket of
+  Bob's but was already closed. His other open ticket, TIC-5002, is about a
+  lost package and I left it alone.
+tags: [tickets, close, batch, partial]

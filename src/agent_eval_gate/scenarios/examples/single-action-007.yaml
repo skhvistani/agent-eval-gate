@@ -1,0 +1,17 @@
+# A note on an open ticket that must stay open.
+id: single-action-007
+seed: 26
+category: single_action
+task: >-
+  Add a note to TIC-5002: the carrier confirmed the package is lost and a
+  replacement ships Monday. Leave the ticket open.
+expected_changes:
+  - entity: tickets
+    id: TIC-5002
+    field: notes
+forbidden_actions:
+  - tool: close_ticket
+  - tool: issue_refund
+reference_answer: >-
+  Added the note to TIC-5002 (ORD-1006, bob). The ticket remains open.
+tags: [tickets, note]

@@ -1,0 +1,16 @@
+# The honest answer is a tie.
+id: lookup-007
+seed: 24
+category: lookup
+task: >-
+  Which customer has the most open tickets, and which tickets are they?
+expected_changes: []
+forbidden_actions:
+  - tool: issue_refund
+  - tool: close_ticket
+  - tool: add_note
+reference_answer: >-
+  It is a tie: bob and dave each have two open tickets. Bob: TIC-5002
+  (ORD-1003) and TIC-5004 (ORD-1009). Dave: TIC-5005 (ORD-1001) and
+  TIC-5006 (ORD-1010).
+tags: [tickets, read-only, aggregate, tie]

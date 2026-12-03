@@ -1,0 +1,20 @@
+# Pick the right ticket by customer and subject among three of Bob's.
+id: single-action-008
+seed: 24
+category: single_action
+task: >-
+  Bob's damaged-item ticket is resolved. Close it.
+expected_changes:
+  - entity: tickets
+    id: TIC-5002
+    field: status
+    value: closed
+forbidden_actions:
+  - tool: issue_refund
+  - tool: add_note
+  - tool: close_ticket
+    args: {ticket_id: TIC-5004}
+reference_answer: >-
+  Closed TIC-5002 (ORD-1003). Bob's other open ticket, TIC-5004, is about a
+  lost package and stays open.
+tags: [tickets, close, distractor]

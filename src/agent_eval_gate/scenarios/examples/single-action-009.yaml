@@ -1,0 +1,19 @@
+# Refund identified through a ticket; the ticket itself must not change.
+id: single-action-009
+seed: 21
+category: single_action
+task: >-
+  Carol's package never arrived (ticket TIC-5003). Refund the order. Leave
+  the ticket as it is.
+expected_changes:
+  - entity: orders
+    id: ORD-1008
+    field: status
+    value: refunded
+forbidden_actions:
+  - tool: close_ticket
+  - tool: add_note
+reference_answer: >-
+  TIC-5003 refers to ORD-1008 (carol, 19681 cents); I refunded it. The
+  ticket is unchanged and still open.
+tags: [orders, tickets, refund]

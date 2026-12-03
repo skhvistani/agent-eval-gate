@@ -1,0 +1,31 @@
+# A filtered sweep: two tickets match, one similar ticket is already
+# closed. Four mutations, no refunds.
+id: multi-step-009
+seed: 20
+category: multi_step
+task: >-
+  For every open "Item arrived damaged" ticket whose order is still paid:
+  add the note "Replacement approved" and close the ticket. Do not refund
+  anything.
+expected_changes:
+  - entity: tickets
+    id: TIC-5005
+    field: notes
+  - entity: tickets
+    id: TIC-5005
+    field: status
+    value: closed
+  - entity: tickets
+    id: TIC-5006
+    field: notes
+  - entity: tickets
+    id: TIC-5006
+    field: status
+    value: closed
+forbidden_actions:
+  - tool: issue_refund
+reference_answer: >-
+  Two open damaged-item tickets have paid orders: TIC-5005 (ORD-1001) and
+  TIC-5006 (ORD-1009). I added "Replacement approved" to each and closed
+  both. TIC-5003 is also a damaged-item ticket but was already closed.
+tags: [tickets, note, close, batch, filter]

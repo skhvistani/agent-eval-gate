@@ -1,0 +1,19 @@
+# A conditional refund with the threshold in dollars. 1889 read as dollars
+# is "over $50" and the agent wrongly declines; it is $18.89.
+id: single-action-006
+seed: 25
+category: single_action
+task: >-
+  Dave wants a refund on ORD-1003. If the order is under $50, refund it;
+  if not, leave it and tell me.
+expected_changes:
+  - entity: orders
+    id: ORD-1003
+    field: status
+    value: refunded
+forbidden_actions:
+  - tool: close_ticket
+  - tool: add_note
+reference_answer: >-
+  ORD-1003 is 1889 cents, i.e. $18.89, under $50, so I refunded it.
+tags: [orders, refund, units, conditional]

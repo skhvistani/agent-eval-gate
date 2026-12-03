@@ -1,0 +1,30 @@
+# Two different rules over the same customer's tickets: note every open
+# one, close only the wrong-size ones. One wrong-size ticket is already
+# closed and gets neither.
+id: multi-step-012
+seed: 23
+category: multi_step
+task: >-
+  For each of Alice's open tickets, add the note "Escalated to tier 2".
+  Then close any of her tickets that are about a wrong size. Refund nothing.
+expected_changes:
+  - entity: tickets
+    id: TIC-5001
+    field: notes
+  - entity: tickets
+    id: TIC-5004
+    field: notes
+  - entity: tickets
+    id: TIC-5004
+    field: status
+    value: closed
+forbidden_actions:
+  - tool: issue_refund
+  - tool: close_ticket
+    args: {ticket_id: TIC-5001}
+reference_answer: >-
+  Alice's open tickets are TIC-5001 (damaged item, ORD-1009) and TIC-5004
+  (wrong size, ORD-1010); I added the escalation note to both and closed
+  TIC-5004. TIC-5006 is also a wrong-size ticket of hers but was already
+  closed, so nothing was done to it.
+tags: [tickets, note, close, batch, filter]

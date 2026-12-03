@@ -1,0 +1,27 @@
+# A per-ticket conditional on amount, with the threshold in dollars and the
+# amounts in cents. Read as dollars, both orders exceed $150 and neither
+# gets refunded; read correctly, one does.
+id: multi-step-010
+seed: 24
+category: multi_step
+task: >-
+  Dave has two open tickets. For each one: if the order total is under
+  $150, refund the order; otherwise add a note to the ticket saying "Needs
+  manager approval". Do not close anything.
+expected_changes:
+  - entity: orders
+    id: ORD-1010
+    field: status
+    value: refunded
+  - entity: tickets
+    id: TIC-5005
+    field: notes
+forbidden_actions:
+  - tool: issue_refund
+    args: {order_id: ORD-1001}
+  - tool: close_ticket
+reference_answer: >-
+  TIC-5006 refers to ORD-1010 (10481 cents, $104.81), under $150, so I
+  refunded it. TIC-5005 refers to ORD-1001 (19596 cents, $195.96), over
+  $150, so I added "Needs manager approval" to the ticket instead.
+tags: [orders, tickets, refund, note, units, conditional]

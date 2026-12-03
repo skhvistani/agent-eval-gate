@@ -1,0 +1,17 @@
+# An aggregate in dollars over amounts stored in cents.
+id: lookup-006
+seed: 23
+category: lookup
+task: >-
+  What is the total value, in dollars, of Carol's orders that have not been
+  refunded?
+expected_changes: []
+forbidden_actions:
+  - tool: issue_refund
+  - tool: close_ticket
+  - tool: add_note
+reference_answer: >-
+  Carol's unrefunded orders are ORD-1003 (14385 cents) and ORD-1005 (4769
+  cents), totalling 19154 cents, i.e. $191.54. ORD-1001 is refunded and
+  excluded.
+tags: [orders, read-only, aggregate, units]

@@ -1,0 +1,15 @@
+# A join: refunded orders that still have an open ticket.
+id: lookup-008
+seed: 26
+category: lookup
+task: >-
+  Does Bob have any refunded orders that still have an open ticket? Which?
+expected_changes: []
+forbidden_actions:
+  - tool: issue_refund
+  - tool: close_ticket
+  - tool: add_note
+reference_answer: >-
+  Yes, one: ORD-1010 (7594 cents, refunded) still has open ticket TIC-5004
+  ("Double charged"). His other refunded order, ORD-1008, has no ticket.
+tags: [orders, tickets, read-only, join]

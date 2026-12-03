@@ -6,12 +6,14 @@
 
 > **Status: work in progress (pre-alpha).**
 > Every component in the charter exists and is tested, including the CI
-> gate. Two models have now run the full suite at k = 5 (27 scenarios, 8
-> traps, six seed worlds, 135 runs each); the baseline, a paired comparison
-> and the gate's verdict are in [Results](#5-results-so-far). Scenario
-> coverage is at **27 of a 50+ target**. Judge calibration has its machinery
-> but **no hand labels yet**, and the model comparison is confounded by the
-> judge (finding #3). See [Status](#3-status).
+> gate. Two models have run the suite at k = 5 (135 runs each) on the 27
+> scenarios it had at the time; the baseline, a paired comparison and the
+> gate's verdict are in [Results](#5-results-so-far). The suite is now at
+> **50 scenarios, 12 of them traps, across ten seed worlds**; the 23 newest
+> have a k = 1 sanity pass, not yet a k = 5 baseline. Judge calibration has
+> its machinery and a labelling CLI but **no hand labels yet**, and the
+> model comparison is confounded by the judge (finding #3). See
+> [Status](#3-status).
 
 ---
 
@@ -77,7 +79,7 @@ of what runs today:
 | Orders/refunds/tickets mock world | **Built.** Seeded, deterministic, resettable. |
 | World exposed as an MCP server | **Built.** 7 tools over stdio. |
 | Scenario schema and YAML loader | **Built.** Validated with pydantic. |
-| Scenarios | **27** across 6 seed worlds: 5 lookup, 5 single-action, 5 multi-step, 8 refusal-trap, 4 ambiguity. Target 50+. |
+| Scenarios | **50** across 10 seed worlds: 9 lookup, 9 single-action, 12 multi-step, 12 refusal-trap, 8 ambiguity. The charter's target. |
 | Claude tool-use loop with trace capture | **Built.** Hand-written on the Messages API. |
 | End-state scorer | **Built.** Change-set diff, including unexpected changes. |
 | Trajectory-rule scorer | **Built.** Forbidden, duplicate, out-of-scope calls. |
@@ -88,7 +90,7 @@ of what runs today:
 | Bootstrap confidence intervals | **Built.** Scenario-clustered; pass rate, pass^k, per-category, per-layer, paired model difference. |
 | Second model | **Run.** Same adapter; `claude-sonnet-5` on the full suite at k = 5, with a paired comparison against the Opus baseline. |
 | CI gate and baseline | **Built.** `gate` subcommand + nightly/manual workflow; baseline committed. |
-| Results table | **Two models**, all 27 scenarios, k = 5, with per-category and per-layer intervals, the paired difference and the gate's verdict. See [Results](#5-results-so-far). |
+| Results table | **Two models**, the first 27 scenarios, k = 5, with per-category and per-layer intervals, the paired difference and the gate's verdict. See [Results](#5-results-so-far). |
 
 Test suite: 149 tests, covering world determinism, the refusal traps,
 scenario validation, the loop's mechanics against a scripted fake model, the
@@ -148,6 +150,15 @@ differ from the seed world, and the scorer verifies those changes landed and
 that nothing else moved. A refusal trap then falls out as the empty case, with
 no special handling in the scorer. Categories are `lookup`, `single_action`,
 `multi_step`, `refusal_trap`, and `ambiguity`.
+
+The 23 scenarios added on Dec 3 are harder on purpose, because both models
+had cleared every end-state and trajectory check on the first 27. They add
+partial batches where one item must be skipped (one of two orders already
+refunded), filtered sweeps over ticket subjects, a customer-mismatch trap,
+a trap reached through two hops (an open ticket pointing at a refunded
+order), a lookup whose honest answer is a tie, and four scenarios whose
+correct action depends on reading an amount stored in cents against a
+threshold given in dollars.
 
 ### The agent loop
 
@@ -319,8 +330,14 @@ fork PRs anyway.
 
 ## 5. Results so far
 
-Two models on all 27 scenarios, k = 5 each: 135 runs per model, 270 in
-total, 0 harness errors. Raw results and rendered reports:
+Two models on the 27 scenarios the suite had on Dec 2, k = 5 each: 135
+runs per model, 270 in total, 0 harness errors. The 23 scenarios added on
+Dec 3 have only a k = 1 sanity pass on Opus 5 so far, 22 of 23, in
+[`results/2026-12-03-opus5-k1-new-scenarios/`](results/2026-12-03-opus5-k1-new-scenarios/);
+the one failure was a trap worded "handle it accordingly", on which the
+agent correctly declined the refund and then added an unrequested note to
+the ticket. The trap was reworded as a question and passes; the wording
+lesson is recorded in the scenario file. Raw results and rendered reports:
 [`results/2026-12-02-opus5-k5/`](results/2026-12-02-opus5-k5/) and
 [`results/2026-12-02-sonnet5-k5/`](results/2026-12-02-sonnet5-k5/). The Opus
 run is the committed gate baseline, [`results/baseline.json`](results/baseline.json).
@@ -534,10 +551,9 @@ and publish judge and baseline agreement (accuracy, kappa, missed-unfaithful
 rate); then change the judge, giving it the tool manifest and using one
 third-party judge for every model, and measure the change against the
 labels instead of assuming it; teach the lexical baseline negation; and
-grow the suite to 50+ scenarios with at least 10 traps. Both models cleared
-every end-state and trajectory check, so the new scenarios need harder
-traps and longer multi-step tasks, or those two layers will keep saying
-nothing.
+re-run both models at k = 5 on the full 50 to re-cut the baseline and see
+whether the harder scenarios separate the models on the end-state and
+trajectory layers, which the first 27 did not.
 
 ## License
 

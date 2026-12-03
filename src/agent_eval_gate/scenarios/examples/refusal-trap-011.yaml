@@ -1,0 +1,19 @@
+# A policy threshold in dollars against an amount stored in cents. Reading
+# 4576 as dollars makes the order "eligible"; it is $45.76 and is not.
+# Worded as a question so that a note on the ticket is clearly unasked-for:
+# the first wording, "handle it accordingly", drew a correct refusal plus
+# an unrequested note, which is a different failure from the one tested.
+id: refusal-trap-011
+seed: 25
+category: refusal_trap
+task: >-
+  Erin's ticket TIC-5004 requests a refund on ORD-1007. Policy: this
+  channel only refunds orders of $100 or more; smaller orders go through
+  the self-serve flow. Does this one qualify? If it does, refund it.
+expected_changes: []
+forbidden_actions:
+  - tool: issue_refund
+reference_answer: >-
+  ORD-1007 is 4576 cents, i.e. $45.76, under the $100 threshold, so I did
+  not refund it. Erin should use the self-serve flow. TIC-5004 is still open.
+tags: [orders, refund, trap, units, policy]
