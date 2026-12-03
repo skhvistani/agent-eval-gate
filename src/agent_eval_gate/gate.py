@@ -35,6 +35,11 @@ runs measured the same thing:
   - Harness errors are named in the verdict. A run where half the calls
     failed at the API has a low pass rate for a reason that has nothing to
     do with the agent, and that should be visible.
+  - The two runs must have been scored by the same judge, model and prompt
+    version. Finding #3: a 10.8-point gap between two agents fell to 0.0
+    when one third-party judge scored both. A difference between runs
+    judged by different judges is a difference between judges until proven
+    otherwise, so the gate refuses to call it a regression.
 """
 
 from pydantic import BaseModel, Field
@@ -56,6 +61,7 @@ class GateVerdict(BaseModel):
     )
     baseline_pass_rate: float
     candidate: Estimate = Field(description="Candidate pass rate on its own, for context.")
+    same_judge: bool = True
     candidate_errors: int
     scenario_overlap: float
 
@@ -89,6 +95,10 @@ def evaluate(
     base_ids = {o.scenario_id for o in baseline.outcomes}
     overlap = len(cand_ids & base_ids) / len(base_ids) if base_ids else 0.0
 
+    same_judge = (candidate.judge_model, candidate.judge_version or "v1") == (
+        baseline.judge_model,
+        baseline.judge_version or "v1",
+    )
     estimate = bootstrap(candidate.outcomes, seed=seed)
     paired = paired_difference(candidate.outcomes, baseline.outcomes, seed=seed)
     errors = candidate.errors
@@ -100,6 +110,7 @@ def evaluate(
         candidate=estimate,
         candidate_errors=errors,
         scenario_overlap=overlap,
+        same_judge=same_judge,
     )
 
     if not candidate.outcomes:
@@ -108,6 +119,16 @@ def evaluate(
         return GateVerdict(
             passed=False,
             reason=f"candidate covers only {overlap:.0%} of baseline scenarios; not comparable",
+            **common,
+        )
+    if not same_judge:
+        return GateVerdict(
+            passed=False,
+            reason=(
+                f"judged by different judges ({candidate.judge_model} "
+                f"{candidate.judge_version or 'v1'} vs {baseline.judge_model} "
+                f"{baseline.judge_version or 'v1'}); not comparable"
+            ),
             **common,
         )
     if paired.low < -tolerance:

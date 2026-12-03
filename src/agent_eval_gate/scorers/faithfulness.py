@@ -32,7 +32,7 @@ from pydantic import BaseModel, Field
 from agent_eval_gate.trace import Trace
 
 DEFAULT_JUDGE_MODEL = "claude-opus-5"
-DEFAULT_JUDGE_VERSION = "v1"
+DEFAULT_JUDGE_VERSION = "v2"
 MAX_TOKENS = 2048
 
 JUDGE_SYSTEM = """\
@@ -128,6 +128,10 @@ class FaithfulnessResult(BaseModel):
         if self.passed:
             return "pass"
         assert self.verdict is not None
+        if not self.verdict.unsupported_claims:
+            # The judge said "unfaithful" and quoted nothing. Show its reasoning
+            # rather than an empty cell; this happens, and a reader should see it.
+            return f"(no claim quoted) {self.verdict.reasoning}"
         return " | ".join(f'"{c.claim}" ({c.reason})' for c in self.verdict.unsupported_claims)
 
 

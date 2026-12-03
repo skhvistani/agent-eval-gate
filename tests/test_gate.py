@@ -7,7 +7,7 @@ from agent_eval_gate.results import RunOutcome, SuiteResult
 from agent_eval_gate.scenarios.schema import Category
 
 
-def suite(pattern: dict[str, list[bool]], model="m") -> SuiteResult:
+def suite(pattern: dict[str, list[bool]], model="m", judge="j", version="v2") -> SuiteResult:
     outcomes = [
         RunOutcome(
             scenario_id=sid,
@@ -22,7 +22,8 @@ def suite(pattern: dict[str, list[bool]], model="m") -> SuiteResult:
     ]
     return SuiteResult(
         model=model,
-        judge_model=None,
+        judge_model=judge,
+        judge_version=version,
         k=max((len(r) for r in pattern.values()), default=0),
         started_at=datetime.now(UTC),
         scenario_count=len(pattern),
@@ -115,6 +116,28 @@ def test_partial_overlap_below_threshold_is_not_comparable():
     verdict = evaluate(suite(pattern), baseline)
     assert not verdict.passed
     assert verdict.scenario_overlap == 0.5
+
+
+def test_runs_judged_by_different_judges_are_not_comparable():
+    """Finding #3. The same outcomes, a different judge recorded: the gate
+    refuses rather than calling a judge difference a regression."""
+    baseline = all_pass()
+    for other in (
+        suite({f"s{i}": [True] * 5 for i in range(20)}, judge="k"),
+        suite({f"s{i}": [True] * 5 for i in range(20)}, version="v1"),
+    ):
+        verdict = evaluate(other, baseline)
+        assert not verdict.passed
+        assert "different judges" in verdict.reason and "not comparable" in verdict.reason
+        assert verdict.same_judge is False
+
+
+def test_missing_version_means_v1():
+    """Results written before versions were recorded were judged by v1."""
+    a = suite({"s0": [True]}, version="v1")
+    b = suite({"s0": [True]}, version="v1")
+    b.judge_version = None
+    assert evaluate(a, b).same_judge
 
 
 def test_empty_candidate_fails():

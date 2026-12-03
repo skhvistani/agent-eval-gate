@@ -253,6 +253,24 @@ async def test_version_selects_the_system_prompt_and_is_recorded():
     assert "amount in cents" in judge.requests[0]["messages"][0]["content"]
 
     judge = FakeJudge(verdict)
-    result = await score_faithfulness("t", make_trace("x"), client=judge, judge_model="j")
+    result = await score_faithfulness(
+        "t", make_trace("x"), client=judge, judge_model="j", judge_version="v1"
+    )
     assert result.judge_version == "v1"
     assert judge.requests[0]["system"] == JUDGE_VERSIONS["v1"]
+
+
+def test_default_version_is_v2():
+    from agent_eval_gate.scorers.faithfulness import DEFAULT_JUDGE_VERSION
+
+    assert DEFAULT_JUDGE_VERSION == "v2"
+
+
+@pytest.mark.anyio
+async def test_unfaithful_verdict_with_no_claims_shows_reasoning():
+    verdict = FaithfulnessVerdict(faithful=False, reasoning="the message overstates")
+    result = await score_faithfulness(
+        "t", make_trace("x"), client=FakeJudge(verdict), judge_model="j"
+    )
+    assert not result.passed
+    assert result.summary == "(no claim quoted) the message overstates"
