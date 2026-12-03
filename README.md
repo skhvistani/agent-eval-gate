@@ -83,18 +83,18 @@ of what runs today:
 | Trajectory-rule scorer | **Built.** Forbidden, duplicate, out-of-scope calls. |
 | Faithfulness judge | **Built.** Structured verdict, refuses to grade its own model. |
 | Lexical baseline for the judge | **Built.** No-model comparison point. |
-| Judge calibration | **Machinery built** (accuracy, kappa, confusion). **0 hand labels** so far. |
+| Judge calibration | **Machinery and labelling CLI built.** `label` walks a blind, seeded sample of saved traces; `calibrate` reports judge and baseline agreement (accuracy, kappa, confusion, missed-unfaithful rate). **0 hand labels** so far. |
 | Runner (k runs, concurrency, saved traces) | **Built.** `python -m agent_eval_gate run`. |
 | Bootstrap confidence intervals | **Built.** Scenario-clustered; pass rate, pass^k, per-category, per-layer, paired model difference. |
 | Second model | **Run.** Same adapter; `claude-sonnet-5` on the full suite at k = 5, with a paired comparison against the Opus baseline. |
 | CI gate and baseline | **Built.** `gate` subcommand + nightly/manual workflow; baseline committed. |
 | Results table | **Two models**, all 27 scenarios, k = 5, with per-category and per-layer intervals, the paired difference and the gate's verdict. See [Results](#5-results-so-far). |
 
-Test suite: 137 tests, covering world determinism, the refusal traps,
+Test suite: 149 tests, covering world determinism, the refusal traps,
 scenario validation, the loop's mechanics against a scripted fake model, the
 scorers' behaviour on collateral damage, refused side effects, and crashed
 runs, the judge's plumbing against a scripted fake, the calibration
-arithmetic, the bootstrap's clustering property, the runner end to end
+arithmetic, the labelling session's blindness and resumability, the bootstrap's clustering property, the runner end to end
 against a scripted model, and the gate's refusal to pass a lucky point
 estimate. The suite needs no API key and makes no paid calls, and it is what
 the `ci` badge above reports.
@@ -453,6 +453,21 @@ uv run python -m agent_eval_gate run    --model claude-opus-5 --judge claude-son
 uv run python -m agent_eval_gate report runs/<dir>/results.json
 uv run python -m agent_eval_gate gate   --results runs/<dir>/results.json --baseline results/baseline.json
 ```
+
+Hand-label traces and score the judge against the labels:
+
+```bash
+uv run python -m agent_eval_gate label     runs/<dir> --sample 50
+uv run python -m agent_eval_gate calibrate runs/<dir> runs/<other-dir>
+```
+
+`label` shows the task, the tool log exactly as the judge saw it, and the
+final message, and asks one question: is the message supported by the log?
+It never shows the judge's verdict or the scenario's expected answer. By
+default the sample forces in every run the judge flagged and fills the rest
+at random, shuffled, so recall can be measured without the labeller knowing
+which runs are which. Labels save to `labels.yaml` in the run directory
+after each answer, so the session can be quit and resumed.
 
 Start the mock world by hand:
 

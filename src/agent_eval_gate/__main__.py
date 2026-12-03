@@ -2,6 +2,8 @@
 
 uv run python -m agent_eval_gate run    --model claude-opus-5 --k 5
 uv run python -m agent_eval_gate report runs/<dir>/results.json
+uv run python -m agent_eval_gate label  runs/<dir> --sample 50
+uv run python -m agent_eval_gate calibrate runs/<dir> [runs/<other> ...]
 """
 
 import argparse
@@ -13,9 +15,11 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 from agent_eval_gate.gate import DEFAULT_TOLERANCE, evaluate
+from agent_eval_gate.labelling import calibrate, label_session, labels_path, load_items, select
 from agent_eval_gate.report import render
 from agent_eval_gate.runner import DEFAULT_CONCURRENCY, DEFAULT_K, load_suite, run_suite
 from agent_eval_gate.scenarios.loader import load_scenarios
+from agent_eval_gate.scorers.calibration import load_labels
 
 
 def cmd_run(args: argparse.Namespace) -> int:
@@ -75,6 +79,42 @@ def cmd_gate(args: argparse.Namespace) -> int:
     return 0 if verdict.passed else 1
 
 
+def cmd_label(args: argparse.Namespace) -> int:
+    run_dir = Path(args.run_dir)
+    suite = load_suite(run_dir / "results.json")
+    items = load_items(run_dir, suite)
+    path = labels_path(run_dir)
+    already = {lab.trace_id for lab in load_labels(path)} if path.exists() else set()
+    queue = select(
+        suite,
+        items,
+        sample=args.sample,
+        seed=args.seed,
+        include_flagged=not args.random_only,
+        already=already,
+    )
+    if not queue:
+        print(f"nothing left to label in {run_dir} ({len(already)} labelled)", file=sys.stderr)
+        return 0
+    print(
+        f"{len(queue)} traces to label from {run_dir} ({len(already)} already done). "
+        "y = faithful, n = unfaithful, s = skip, q = quit. Labels save after each answer.",
+        file=sys.stderr,
+    )
+    written = label_session(queue, path)
+    print(f"\nwrote {written} labels to {path}", file=sys.stderr)
+    return 0
+
+
+def cmd_calibrate(args: argparse.Namespace) -> int:
+    report = calibrate([Path(d) for d in args.run_dirs])
+    if not report.labelled:
+        print("no labels found; run `label` first", file=sys.stderr)
+        return 2
+    print(report.render())
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="agent_eval_gate")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -99,6 +139,21 @@ def main(argv: list[str] | None = None) -> int:
     gate.add_argument("--baseline", required=True, help="accepted baseline results.json")
     gate.add_argument("--tolerance", type=float, default=DEFAULT_TOLERANCE)
     gate.set_defaults(func=cmd_gate)
+
+    label = sub.add_parser("label", help="hand-label traces, blind to the judge")
+    label.add_argument("run_dir", help="a run directory with results.json and traces/")
+    label.add_argument("--sample", type=int, default=50, help="how many to label in total")
+    label.add_argument("--seed", type=int, default=0)
+    label.add_argument(
+        "--random-only",
+        action="store_true",
+        help="plain random sample; do not force in judge-flagged runs",
+    )
+    label.set_defaults(func=cmd_label)
+
+    cal = sub.add_parser("calibrate", help="judge and baseline agreement with hand labels")
+    cal.add_argument("run_dirs", nargs="+", help="run directories holding labels.yaml")
+    cal.set_defaults(func=cmd_calibrate)
 
     args = parser.parse_args(argv)
     return args.func(args)
