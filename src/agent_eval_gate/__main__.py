@@ -2,6 +2,7 @@
 
 uv run python -m agent_eval_gate run    --model claude-opus-5 --k 5
 uv run python -m agent_eval_gate report runs/<dir>/results.json
+uv run python -m agent_eval_gate rejudge runs/<dir> --judge claude-sonnet-4-6 --out runs/<new>
 uv run python -m agent_eval_gate label  runs/<dir> --sample 50
 uv run python -m agent_eval_gate calibrate runs/<dir> [runs/<other> ...]
 """
@@ -17,9 +18,16 @@ from dotenv import load_dotenv
 from agent_eval_gate.gate import DEFAULT_TOLERANCE, evaluate
 from agent_eval_gate.labelling import calibrate, label_session, labels_path, load_items, select
 from agent_eval_gate.report import render
-from agent_eval_gate.runner import DEFAULT_CONCURRENCY, DEFAULT_K, load_suite, run_suite
+from agent_eval_gate.runner import (
+    DEFAULT_CONCURRENCY,
+    DEFAULT_K,
+    load_suite,
+    rejudge_suite,
+    run_suite,
+)
 from agent_eval_gate.scenarios.loader import load_scenarios
 from agent_eval_gate.scorers.calibration import load_labels
+from agent_eval_gate.scorers.faithfulness import DEFAULT_JUDGE_VERSION, JUDGE_VERSIONS
 
 
 def cmd_run(args: argparse.Namespace) -> int:
@@ -51,7 +59,39 @@ def cmd_run(args: argparse.Namespace) -> int:
             scenarios,
             model=args.model,
             judge_model=judge,
+            judge_version=args.judge_version,
             k=args.k,
+            out_dir=out_dir,
+            concurrency=args.concurrency,
+            on_outcome=progress,
+        )
+    )
+    print(file=sys.stderr)
+    report = render(suite)
+    (out_dir / "report.md").write_text(report + "\n")
+    print(report)
+    return 0
+
+
+def cmd_rejudge(args: argparse.Namespace) -> int:
+    load_dotenv()
+    run_dir = Path(args.run_dir)
+    out_dir = Path(args.out)
+    print(
+        f"re-judging {run_dir} with {args.judge} ({args.judge_version}) → {out_dir}",
+        file=sys.stderr,
+    )
+
+    def progress(outcome):
+        mark = "." if outcome.passed else ("E" if outcome.error else "F")
+        print(mark, end="", flush=True, file=sys.stderr)
+
+    suite = asyncio.run(
+        rejudge_suite(
+            run_dir,
+            load_scenarios(),
+            judge_model=args.judge,
+            judge_version=args.judge_version,
             out_dir=out_dir,
             concurrency=args.concurrency,
             on_outcome=progress,
@@ -123,12 +163,26 @@ def main(argv: list[str] | None = None) -> int:
     run.add_argument("--model", default="claude-opus-5")
     run.add_argument("--judge", default="claude-sonnet-5", help="judge model; must differ")
     run.add_argument("--no-judge", action="store_true", help="skip the faithfulness layer")
+    run.add_argument(
+        "--judge-version",
+        default=DEFAULT_JUDGE_VERSION,
+        choices=sorted(JUDGE_VERSIONS),
+        help="judge prompt version; v2 shows the judge the tool manifest",
+    )
     run.add_argument("--k", type=int, default=DEFAULT_K)
     run.add_argument("--concurrency", type=int, default=DEFAULT_CONCURRENCY)
     run.add_argument("--scenarios", help="directory of .yaml scenarios (default: examples)")
     run.add_argument("--only", nargs="*", help="scenario ids to run")
     run.add_argument("--out", help="output directory (default: runs/<stamp>-<model>)")
     run.set_defaults(func=cmd_run)
+
+    rj = sub.add_parser("rejudge", help="re-score a saved run with another judge, no agent calls")
+    rj.add_argument("run_dir", help="run directory with results.json and traces/")
+    rj.add_argument("--judge", required=True, help="judge model; must differ from the agent")
+    rj.add_argument("--judge-version", default="v2", choices=sorted(JUDGE_VERSIONS))
+    rj.add_argument("--out", required=True, help="output directory for the new results.json")
+    rj.add_argument("--concurrency", type=int, default=DEFAULT_CONCURRENCY)
+    rj.set_defaults(func=cmd_rejudge)
 
     rep = sub.add_parser("report", help="re-render a saved results.json")
     rep.add_argument("results")

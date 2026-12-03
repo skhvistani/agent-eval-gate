@@ -43,6 +43,14 @@ class SuiteResult(BaseModel):
 
     model: str
     judge_model: str | None
+    judge_version: str | None = Field(
+        default=None, description="Which judge prompt scored this. None on pre-v2 files means v1."
+    )
+    rejudged_from: str | None = Field(
+        default=None,
+        description="Run directory whose saved traces were re-scored to produce this. "
+        "The agent runs are that directory's; only the verdicts are new.",
+    )
     k: int
     started_at: datetime
     scenario_count: int

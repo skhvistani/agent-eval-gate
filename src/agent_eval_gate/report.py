@@ -10,7 +10,9 @@ def render(suite: SuiteResult) -> str:
     reliability = bootstrap(outcomes, pass_power_k)
 
     lines = [
-        f"**Model:** `{suite.model}` · **Judge:** `{suite.judge_model or 'not run'}` · "
+        f"**Model:** `{suite.model}` · **Judge:** `{suite.judge_model or 'not run'}`"
+        + (f" ({suite.judge_version or 'v1'})" if suite.judge_model else "")
+        + " · "
         f"**k = {suite.k}** · {suite.scenario_count} scenarios · {len(outcomes)} runs · "
         f"{suite.errors} harness errors",
         "",

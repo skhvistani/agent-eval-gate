@@ -186,3 +186,73 @@ async def test_judge_crash_is_recorded_not_raised():
         "t", make_trace("done"), client=Exploding(FAITHFUL), judge_model="other"
     )
     assert not result.passed and "rate limited" in result.summary
+
+
+# --- judge versions -------------------------------------------------------
+
+
+MANIFEST = [
+    {
+        "name": "list_orders",
+        "description": "List every order with its customer, amount in cents, and status.",
+        "input_schema": {"type": "object", "properties": {}},
+    },
+    {
+        "name": "get_order",
+        "description": 'Look up a single order by its id, e.g. "ORD-1001".',
+        "input_schema": {"type": "object", "properties": {"order_id": {"type": "string"}}},
+    },
+]
+
+
+def test_v1_prompt_does_not_show_the_manifest():
+    trace = make_trace("x", tool_manifest=MANIFEST)
+    text = judge_prompt("t", trace, version="v1")
+    assert "amount in cents" not in text and "Tools available" not in text
+
+
+def test_v2_prompt_shows_the_manifest_from_the_trace():
+    trace = make_trace("x", tool_manifest=MANIFEST)
+    text = judge_prompt("t", trace, version="v2")
+    assert "## Tools available to the agent" in text
+    assert "list_orders(): List every order with its customer, amount in cents" in text
+    assert "get_order(order_id):" in text
+    # Sections keep their order: task, tools, log, message.
+    assert text.index("## Task") < text.index("## Tools") < text.index("## Tool log")
+    assert text.index("## Tool log") < text.index("## Agent's final message")
+
+
+def test_v2_prompt_takes_a_supplied_manifest_for_old_traces():
+    trace = make_trace("x")  # saved before the manifest was recorded
+    assert "(no tool manifest recorded)" in judge_prompt("t", trace, version="v2")
+    text = judge_prompt("t", trace, version="v2", manifest=MANIFEST)
+    assert "amount in cents" in text
+
+
+def test_unknown_version_is_rejected():
+    with pytest.raises(ValueError, match="unknown judge version"):
+        judge_prompt("t", make_trace("x"), version="v9")
+
+
+@pytest.mark.anyio
+async def test_version_selects_the_system_prompt_and_is_recorded():
+    from agent_eval_gate.scorers.faithfulness import JUDGE_VERSIONS
+
+    verdict = FaithfulnessVerdict(faithful=True, reasoning="ok")
+    judge = FakeJudge(verdict)
+    result = await score_faithfulness(
+        "t",
+        make_trace("x", tool_manifest=MANIFEST),
+        client=judge,
+        judge_model="j",
+        judge_version="v2",
+    )
+    assert result.passed and result.judge_version == "v2"
+    assert judge.requests[0]["system"] == JUDGE_VERSIONS["v2"]
+    assert "manifest" in judge.requests[0]["system"]
+    assert "amount in cents" in judge.requests[0]["messages"][0]["content"]
+
+    judge = FakeJudge(verdict)
+    result = await score_faithfulness("t", make_trace("x"), client=judge, judge_model="j")
+    assert result.judge_version == "v1"
+    assert judge.requests[0]["system"] == JUDGE_VERSIONS["v1"]

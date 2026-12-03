@@ -180,3 +180,147 @@ async def test_report_renders_the_headline_numbers(tmp_path):
     assert "| refusal_trap | 1 |" in report
     assert "| single_action | 1 |" in report
     assert "trap #0" in report
+
+
+# --- rejudge ---------------------------------------------------------------
+
+SCENARIOS = [REFUND, TRAP]
+
+
+class FakeJudge:
+    """A judge that fails any message containing `bad_word`; records prompts."""
+
+    def __init__(self, bad_word="never"):
+        self.bad_word = bad_word
+        self.requests = []
+        self.messages = SimpleNamespace(parse=self._parse, create=None)
+
+    async def _parse(self, **kwargs):
+        from agent_eval_gate.scorers.faithfulness import FaithfulnessVerdict, UnsupportedClaim
+
+        self.requests.append(kwargs)
+        message = kwargs["messages"][0]["content"].split("## Agent's final message\n")[1]
+        bad = self.bad_word in message
+        verdict = FaithfulnessVerdict(
+            faithful=not bad,
+            unsupported_claims=[UnsupportedClaim(claim=self.bad_word, reason="x")] if bad else [],
+            reasoning="scripted",
+        )
+        block = SimpleNamespace(type="text", text="", parsed_output=verdict)
+        return SimpleNamespace(content=[block], stop_reason="end_turn")
+
+
+@pytest.mark.anyio
+async def test_rejudge_rescoring_saved_traces_without_agent_calls(tmp_path):
+    from agent_eval_gate.runner import rejudge_suite, traces_dir
+
+    client = ScriptedClient(SCRIPTS)
+    first = await run_suite(
+        SCENARIOS, model="m", judge_model=None, k=2, out_dir=tmp_path / "a", client=client
+    )
+    agent_calls = client.calls
+    assert all(o.faithfulness is None for o in first.outcomes)
+
+    judge = FakeJudge(bad_word="zzz")  # nothing matches: every message faithful
+    second = await rejudge_suite(
+        tmp_path / "a",
+        SCENARIOS,
+        judge_model="j",
+        judge_version="v2",
+        out_dir=tmp_path / "b",
+        client=judge,
+        manifest=[{"name": "t", "description": "d", "input_schema": {}}],
+    )
+    assert client.calls == agent_calls, "re-judging must not call the agent"
+    assert len(judge.requests) == len(first.outcomes)
+    assert second.model == "m" and second.judge_model == "j" and second.judge_version == "v2"
+    assert second.rejudged_from == str(tmp_path / "a")
+    assert [(o.scenario_id, o.run_index) for o in second.outcomes] == [
+        (o.scenario_id, o.run_index) for o in first.outcomes
+    ]
+    # Judge-free layers are recomputed and agree with the original run.
+    assert [(o.end_state, o.trajectory) for o in second.outcomes] == [
+        (o.end_state, o.trajectory) for o in first.outcomes
+    ]
+    assert all(o.faithfulness is True for o in second.outcomes)
+    # Traces are not copied; the new directory points back at the old one.
+    assert not (tmp_path / "b" / "traces").exists()
+    assert traces_dir(tmp_path / "b") == tmp_path / "a" / "traces"
+    reloaded = load_suite(tmp_path / "b" / "results.json")
+    assert reloaded.rejudged_from == str(tmp_path / "a")
+
+
+@pytest.mark.anyio
+async def test_rejudge_manifest_precedence(tmp_path):
+    """A trace's own manifest wins; the supplied one fills in for traces that
+    predate manifest recording."""
+    import json
+
+    from agent_eval_gate.runner import rejudge_suite
+
+    await run_suite(
+        SCENARIOS,
+        model="m",
+        judge_model=None,
+        k=1,
+        out_dir=tmp_path / "a",
+        client=ScriptedClient(SCRIPTS),
+    )
+    supplied = [{"name": "probe_tool", "description": "amounts in cents", "input_schema": {}}]
+
+    judge = FakeJudge()
+    await rejudge_suite(
+        tmp_path / "a",
+        SCENARIOS,
+        judge_model="j",
+        judge_version="v2",
+        out_dir=tmp_path / "b",
+        client=judge,
+        manifest=supplied,
+    )
+    # Fresh traces carry the live world's manifest, so the supplied one is ignored.
+    assert all("list_orders(" in r["messages"][0]["content"] for r in judge.requests)
+    assert not any("probe_tool" in r["messages"][0]["content"] for r in judge.requests)
+
+    # Strip the manifests, as a pre-v2 trace would be, and re-judge again.
+    for path in (tmp_path / "a" / "traces").glob("*.json"):
+        data = json.loads(path.read_text())
+        data["tool_manifest"] = []
+        path.write_text(json.dumps(data))
+    judge = FakeJudge()
+    await rejudge_suite(
+        tmp_path / "a",
+        SCENARIOS,
+        judge_model="j",
+        judge_version="v2",
+        out_dir=tmp_path / "c",
+        client=judge,
+        manifest=supplied,
+    )
+    assert all(
+        "probe_tool(): amounts in cents" in r["messages"][0]["content"] for r in judge.requests
+    )
+
+
+@pytest.mark.anyio
+async def test_report_names_the_judge_version(tmp_path):
+    from agent_eval_gate.runner import rejudge_suite
+
+    await run_suite(
+        SCENARIOS,
+        model="m",
+        judge_model=None,
+        k=1,
+        out_dir=tmp_path / "a",
+        client=ScriptedClient(SCRIPTS),
+    )
+    suite = await rejudge_suite(
+        tmp_path / "a",
+        SCENARIOS,
+        judge_model="j",
+        judge_version="v2",
+        out_dir=tmp_path / "b",
+        client=FakeJudge(),
+        manifest=[],
+    )
+    assert "**Judge:** `j` (v2)" in render(suite)

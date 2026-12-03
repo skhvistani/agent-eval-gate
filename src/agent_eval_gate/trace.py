@@ -70,6 +70,13 @@ class Trace(BaseModel):
         "so the trajectory scorer can tell a lookup from a side effect without "
         "hardcoding tool names for a particular world.",
     )
+    tool_manifest: list[dict[str, Any]] = Field(
+        default=[],
+        description="Each tool's name, description and input schema as the agent saw "
+        "them. What the agent could know about a field's meaning (its unit, its "
+        "format) is in here and nowhere in the log, so a judge that sees only the "
+        "log cannot tell an inference the agent was entitled to from one it invented.",
+    )
     initial_state: dict[str, Any] = Field(
         default={},
         description="World state before the agent ran. Recorded so the end-state "

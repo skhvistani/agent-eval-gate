@@ -81,7 +81,7 @@ of what runs today:
 | Claude tool-use loop with trace capture | **Built.** Hand-written on the Messages API. |
 | End-state scorer | **Built.** Change-set diff, including unexpected changes. |
 | Trajectory-rule scorer | **Built.** Forbidden, duplicate, out-of-scope calls. |
-| Faithfulness judge | **Built.** Structured verdict, refuses to grade its own model. |
+| Faithfulness judge | **Built, two versions.** Structured verdict, refuses to grade its own model. v1 sees task, log, message; v2 also sees the tool manifest. A `rejudge` command re-scores saved traces with any judge, so judges are compared on identical evidence. |
 | Lexical baseline for the judge | **Built.** No-model comparison point. |
 | Judge calibration | **Machinery and labelling CLI built.** `label` walks a blind, seeded sample of saved traces; `calibrate` reports judge and baseline agreement (accuracy, kappa, confusion, missed-unfaithful rate). **0 hand labels** so far. |
 | Runner (k runs, concurrency, saved traces) | **Built.** `python -m agent_eval_gate run`. |
@@ -250,6 +250,26 @@ Two safeguards, because a judge is a model and can be wrong:
   matrix, and the rate at which the judge *misses* unfaithful reports, which
   is the number that matters most for a gate. A judge with low kappa is
   replaced, not trusted. There are no labels yet, so there is no number yet.
+
+**Two versions of the judge exist, and the second was not allowed to replace
+the first.** Finding #1 showed the v1 judge flagging "$13.82" against a
+returned `amount: 1382` because nothing in the *log* says cents, while the
+tool *description* the agent read does. A judge that sees less than the
+agent saw cannot tell an inference the agent was entitled to make from one
+it invented. So v2 is shown the tool manifest (each tool's description and
+parameters, now recorded on every trace) and told that a description is
+evidence about what a returned field means, and that rephrasing a returned
+value is not a new claim. The v1 prompt is kept, the version is recorded in
+every result, and `run` still defaults to v1: a judge change is a
+measurement-instrument change, and it is adopted when the hand labels say
+it is better, not because it reads better.
+
+The instrument for that comparison is `rejudge`: it takes a saved run and
+re-scores every trace with a different judge model or prompt, spending
+nothing on the agent. Two judges on the same traces is the only clean
+comparison, because any difference is the judge's and not another sample of
+the agent. It is also how the judge-confound in finding #3 is addressed:
+one third-party judge, a model that is neither agent, re-scores both runs.
 
 **A lexical baseline runs alongside the judge.** Recent work on false-success
 detection reports that LLM judges can perform *worse* than simple lexical
@@ -512,6 +532,12 @@ Run the suite, re-render a report, or gate a run against the baseline:
 uv run python -m agent_eval_gate run    --model claude-opus-5 --judge claude-sonnet-5 --k 5
 uv run python -m agent_eval_gate report runs/<dir>/results.json
 uv run python -m agent_eval_gate gate   --results runs/<dir>/results.json --baseline results/baseline.json
+```
+
+Re-score a saved run with a different judge, without re-running the agent:
+
+```bash
+uv run python -m agent_eval_gate rejudge runs/<dir> --judge claude-sonnet-4-6 --judge-version v2 --out runs/<new>
 ```
 
 Hand-label traces and score the judge against the labels:

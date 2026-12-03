@@ -35,7 +35,7 @@ import yaml
 from pydantic import BaseModel, Field
 
 from agent_eval_gate.results import RunOutcome, SuiteResult
-from agent_eval_gate.runner import load_suite, trace_path
+from agent_eval_gate.runner import load_suite, traces_dir
 from agent_eval_gate.scenarios.loader import load_scenarios
 from agent_eval_gate.scorers.calibration import Agreement, HumanLabel, agreement, load_labels
 from agent_eval_gate.scorers.faithfulness import render_tool_log
@@ -73,7 +73,7 @@ def load_items(run_dir: Path, suite: SuiteResult | None = None) -> dict[str, Ite
     tasks = {s.id: s.task for s in load_scenarios()}
     items: dict[str, Item] = {}
     for outcome in suite.outcomes:
-        path = trace_path(run_dir, outcome.scenario_id, outcome.run_index)
+        path = traces_dir(run_dir) / f"{outcome.scenario_id}-{outcome.run_index}.json"
         if outcome.error or not path.exists():
             continue
         trace = Trace.model_validate_json(path.read_text())

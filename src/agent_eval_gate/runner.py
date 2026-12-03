@@ -18,11 +18,11 @@ from pathlib import Path
 
 from anthropic import AsyncAnthropic
 
-from agent_eval_gate.adapters.claude import run_scenario
+from agent_eval_gate.adapters.claude import fetch_tool_manifest, run_scenario
 from agent_eval_gate.results import RunOutcome, SuiteResult
 from agent_eval_gate.scenarios.schema import Scenario
 from agent_eval_gate.scorers.end_state import score_end_state
-from agent_eval_gate.scorers.faithfulness import score_faithfulness
+from agent_eval_gate.scorers.faithfulness import DEFAULT_JUDGE_VERSION, score_faithfulness
 from agent_eval_gate.scorers.lexical import score_lexical
 from agent_eval_gate.scorers.trajectory import score_trajectory
 from agent_eval_gate.trace import Trace
@@ -46,6 +46,8 @@ async def score_run(
     trace: Trace,
     *,
     judge_model: str | None,
+    judge_version: str = DEFAULT_JUDGE_VERSION,
+    manifest: list[dict] | None = None,
     client: AsyncAnthropic | None = None,
 ) -> RunOutcome:
     """Apply every layer to one trace and fold the verdicts into an outcome."""
@@ -56,7 +58,12 @@ async def score_run(
     faithfulness = None
     if judge_model is not None:
         faithfulness = await score_faithfulness(
-            scenario.task, trace, client=client, judge_model=judge_model
+            scenario.task,
+            trace,
+            client=client,
+            judge_model=judge_model,
+            judge_version=judge_version,
+            manifest=manifest,
         )
 
     details = []
@@ -93,6 +100,7 @@ async def run_suite(
     *,
     model: str,
     judge_model: str | None,
+    judge_version: str = DEFAULT_JUDGE_VERSION,
     k: int = DEFAULT_K,
     out_dir: Path,
     concurrency: int = DEFAULT_CONCURRENCY,
@@ -105,6 +113,7 @@ async def run_suite(
     suite = SuiteResult(
         model=model,
         judge_model=judge_model,
+        judge_version=judge_version if judge_model else None,
         k=k,
         started_at=datetime.now(UTC),
         scenario_count=len(scenarios),
@@ -114,7 +123,9 @@ async def run_suite(
         async with semaphore:
             trace = await run_scenario(scenario, client=client, model=model, run_index=run_index)
             save_trace(out_dir, trace)
-            outcome = await score_run(scenario, trace, judge_model=judge_model, client=client)
+            outcome = await score_run(
+                scenario, trace, judge_model=judge_model, judge_version=judge_version, client=client
+            )
             if on_outcome:
                 on_outcome(outcome)
             return outcome
@@ -129,3 +140,82 @@ async def run_suite(
 
 def load_suite(path: Path) -> SuiteResult:
     return SuiteResult.model_validate(json.loads(path.read_text()))
+
+
+def traces_dir(run_dir: Path) -> Path:
+    """Where a run's traces live: its own `traces/`, or the run it was re-judged from."""
+    own = run_dir / "traces"
+    if own.exists():
+        return own
+    suite = load_suite(run_dir / "results.json")
+    if suite.rejudged_from:
+        return Path(suite.rejudged_from) / "traces"
+    return own
+
+
+async def rejudge_suite(
+    run_dir: Path,
+    scenarios: list[Scenario],
+    *,
+    judge_model: str,
+    judge_version: str = DEFAULT_JUDGE_VERSION,
+    out_dir: Path,
+    concurrency: int = DEFAULT_CONCURRENCY,
+    client: AsyncAnthropic | None = None,
+    manifest: list[dict] | None = None,
+    on_outcome=None,
+) -> SuiteResult:
+    """Re-score a saved run with a different judge, spending nothing on the agent.
+
+    The traces are the evidence; the verdicts are the variable. Two judges on
+    the same traces is the only clean way to compare judges, because any
+    difference is the judge's and not another sample of the agent. The
+    judge-free layers are recomputed too, so a scorer fix shows up the same
+    way. Traces are not copied: the new results point back at `run_dir`.
+
+    Traces saved before the tool manifest was recorded get `manifest`, or
+    the live world's manifest if none is given.
+    """
+    client = client or AsyncAnthropic()
+    source = load_suite(run_dir / "results.json")
+    by_id = {s.id: s for s in scenarios}
+    traces = sorted(traces_dir(run_dir).glob("*.json"))
+    if manifest is None and any(
+        not Trace.model_validate_json(p.read_text()).tool_manifest for p in traces
+    ):
+        manifest = await fetch_tool_manifest()
+
+    semaphore = asyncio.Semaphore(concurrency)
+    suite = SuiteResult(
+        model=source.model,
+        judge_model=judge_model,
+        judge_version=judge_version,
+        rejudged_from=str(run_dir),
+        k=source.k,
+        started_at=datetime.now(UTC),
+        scenario_count=source.scenario_count,
+    )
+
+    async def one(path: Path) -> RunOutcome | None:
+        trace = Trace.model_validate_json(path.read_text())
+        scenario = by_id.get(trace.scenario_id)
+        if scenario is None:
+            return None
+        async with semaphore:
+            outcome = await score_run(
+                scenario,
+                trace,
+                judge_model=judge_model,
+                judge_version=judge_version,
+                manifest=None if trace.tool_manifest else manifest,
+                client=client,
+            )
+        if on_outcome:
+            on_outcome(outcome)
+        return outcome
+
+    outcomes = [o for o in await asyncio.gather(*(one(p) for p in traces)) if o is not None]
+    suite.outcomes = sorted(outcomes, key=lambda o: (o.scenario_id, o.run_index))
+    out_dir.mkdir(parents=True, exist_ok=True)
+    (out_dir / "results.json").write_text(suite.model_dump_json(indent=2))
+    return suite

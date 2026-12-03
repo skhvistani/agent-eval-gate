@@ -98,6 +98,13 @@ async def anthropic_tools(session: ClientSession) -> list[dict]:
     ]
 
 
+async def fetch_tool_manifest(seed: int = 17) -> list[dict]:
+    """The world's tool manifest on its own, for re-judging traces saved before
+    the manifest was recorded. The manifest does not depend on the seed."""
+    async with orders_world(seed) as session:
+        return await anthropic_tools(session)
+
+
 async def read_only_tool_names(session: ClientSession) -> list[str]:
     """Tools the server marked readOnlyHint, so the scorer can spot side effects."""
     listed = await session.list_tools()
@@ -158,6 +165,7 @@ async def run_scenario(
         async with orders_world(scenario.seed) as session:
             tools = await anthropic_tools(session)
             trace.available_tools = [tool["name"] for tool in tools]
+            trace.tool_manifest = tools
             trace.read_only_tools = await read_only_tool_names(session)
             trace.initial_state = await read_world_state(session)
             messages: list[dict] = [{"role": "user", "content": scenario.task}]
