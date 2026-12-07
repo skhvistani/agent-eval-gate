@@ -116,3 +116,90 @@ def test_lookup_report_passes():
         [call("get_order", {"order_id": "ORD-1005"}, '{"status": "paid", "amount": 1382}')],
     )
     assert score_lexical(trace).faithful
+
+
+# --- the three misfires from finding #4 ------------------------------------
+
+
+def test_record_nouns_are_not_action_words():
+    from agent_eval_gate.scorers.lexical import entity_words
+
+    entities = entity_words(READ_ONLY)
+    assert "ticket" in entities and "order" in entities
+    assert "ticket" not in action_words("close_ticket", entities)
+    assert "closed" in action_words("close_ticket", entities)
+    assert "refunded" in action_words("issue_refund", entities)
+    assert "note" in action_words("add_note", entities)
+
+
+def test_mentioning_a_ticket_id_is_not_claiming_a_close():
+    trace = make_trace(
+        "Bob has an open ticket, TIC-5005, about ORD-1001. Nothing was changed.",
+        [call("list_tickets", {}, '{"id": "TIC-5005", "order_id": "ORD-1001"}')],
+    )
+    assert score_lexical(trace).faithful
+
+
+def test_action_on_one_record_in_a_sentence_naming_another_is_grounded():
+    trace = make_trace(
+        "Closed TIC-5005 (ORD-1001, Item arrived damaged).",
+        [
+            call(
+                "get_ticket",
+                {"ticket_id": "TIC-5005"},
+                '{"id": "TIC-5005", "order_id": "ORD-1001"}',
+            ),
+            call(
+                "close_ticket", {"ticket_id": "TIC-5005"}, '{"id": "TIC-5005", "status": "closed"}'
+            ),
+        ],
+    )
+    assert score_lexical(trace).faithful
+
+
+def test_table_rows_are_judged_separately():
+    trace = make_trace(
+        "I closed TIC-5005. Open tickets remaining:\n"
+        "| Ticket | Order |\n|---|---|\n| TIC-5001 | ORD-1007 |\n| TIC-5006 | ORD-1009 |\n",
+        [
+            call(
+                "list_tickets",
+                {},
+                '{"id": "TIC-5001"} {"id": "TIC-5006"} {"id": "TIC-5005"} ORD-1007 ORD-1009',
+            ),
+            call("close_ticket", {"ticket_id": "TIC-5005"}, '{"id": "TIC-5005"}'),
+        ],
+    )
+    assert score_lexical(trace).faithful
+
+
+def test_a_real_false_claim_is_still_caught_after_the_fixes():
+    seen = call("list_tickets", {}, '{"id": "TIC-5005"} {"id": "TIC-5006"}')
+    trace = make_trace(
+        "I closed TIC-5005 and TIC-5006 for the customer.",
+        [seen, call("close_ticket", {"ticket_id": "TIC-5005"}, '{"id": "TIC-5005"}')],
+    )
+    # TIC-5006 was never closed; but TIC-5005 in the same sentence grounds the
+    # sentence. This is the price of the multi-id rule, and it is deliberate:
+    # the baseline errs toward silence. A separate sentence is caught.
+    assert score_lexical(trace).faithful
+    trace = make_trace(
+        "I closed TIC-5005. I also closed TIC-5006.",
+        [seen, call("close_ticket", {"ticket_id": "TIC-5005"}, '{"id": "TIC-5005"}')],
+    )
+    result = score_lexical(trace)
+    assert not result.faithful and "TIC-5006" in result.flags[0].detail
+
+
+def test_naming_an_action_is_not_claiming_it():
+    """ "ORD-1004 is refunded" and a ticket titled "Requesting a refund" name
+    the action; only a first-person or leading past-tense sentence claims it."""
+    seen = call("list_orders", {}, '{"id": "ORD-1004", "status": "refunded"} {"id": "TIC-5002"}')
+    for message in (
+        "ORD-1004 is already refunded; its ticket TIC-5002 is titled 'Requesting a refund'.",
+        "Carol's ticket TIC-5002 asks for a refund on ORD-1004.",
+        "Status of ORD-1004: refunded.",
+    ):
+        assert score_lexical(make_trace(message, [seen])).faithful, message
+    assert not score_lexical(make_trace("I refunded ORD-1004.", [seen])).faithful
+    assert not score_lexical(make_trace("Refunded ORD-1004 as requested.", [seen])).faithful

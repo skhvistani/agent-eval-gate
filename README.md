@@ -82,7 +82,7 @@ of what runs today:
 | End-state scorer | **Built.** Change-set diff, including unexpected changes. |
 | Trajectory-rule scorer | **Built.** Forbidden, duplicate, out-of-scope calls. |
 | Faithfulness judge | **Built, two versions, v2 default.** Structured verdict, refuses to grade its own model. v1 sees task, log, message; v2 also sees the tool manifest. A `rejudge` command re-scores saved traces with any judge, so judges are compared on identical evidence (finding #6). |
-| Lexical baseline for the judge | **Built.** No-model comparison point. |
+| Lexical baseline for the judge | **Built, tightened.** No-model comparison point; four misfire classes removed by reading its flags (finding #4). |
 | Judge calibration | **Machinery and labelling CLI built.** `label` walks a blind, seeded sample of saved traces; `calibrate` reports judge and baseline agreement (accuracy, kappa, confusion, missed-unfaithful rate). **0 hand labels** so far. |
 | Runner (k runs, concurrency, saved traces) | **Built.** `python -m agent_eval_gate run`. |
 | Bootstrap confidence intervals | **Built.** Scenario-clustered; pass rate, pass^k, per-category, per-layer, paired model difference. |
@@ -496,15 +496,28 @@ judge can misread the log too; that run is a labelled false positive
 waiting to happen.
 
 **4. The lexical baseline is cheap and nearly useless, which is the point of having it.**
-The no-model baseline flagged 46 of Opus's runs and 43 of Sonnet's, every
-one of them from the `claimed_action` check, which fires when a message
-pairs an action word with a record id that no successful call of that
-action touched. A faithful summary such as "I did not refund ORD-1005
-because it was already refunded" trips it. It agreed with the judge on 3 of
-its 89 flags, and it cannot see units, so it missed all 10 unit-inference
-flags. That precision is the comparison point the judge has to beat once
-labels exist; a judge that cannot beat it is not worth its cost. Handling
-negation is the obvious cheap improvement and is on the roadmap.
+The first version flagged 116 of Opus's 250 runs and 96 of Sonnet's, every
+one from the `claimed_action` check. Reading the flags found four
+mechanical causes, none of them negation, which the check already
+handled: the noun in a tool name ("ticket" in `close_ticket`) counted as
+action language, so any sentence naming a ticket "claimed" a close; a
+sentence reporting an action on one record while naming another ("closed
+TIC-5005 for ORD-1001") was flagged for the other; markdown tables were one
+sentence; and the *name* of an action ("ORD-1004 is refunded", a ticket
+titled "Requesting a refund") counted as a claim of it. The fixes stay
+world-agnostic: record nouns are the parts of read-only tool names, a
+sentence is grounded if any record in it was touched, lines are sentence
+boundaries, and a claim has to look like one, first person or a leading
+past-tense verb.
+
+After the fixes it flags 39 of Opus's runs and 9 of Sonnet's. Against the
+v2 judge on the same traces it agrees on 2 flags, misses 15 of the judge's
+17 on Opus and the 1 on Sonnet, and its remaining false positives are
+nouns it cannot parse ("added a note documenting the refund"). It is
+blind to everything the judge now catches, since invented operational
+detail and unsupported eligibility claims contain no record id and no
+action word. That is the comparison point the judge has to beat once
+labels exist; a judge that cannot beat it is not worth its cost.
 
 **5. A gate on a judge-scored metric inherits the judge's variance.**
 Opus ran the same 27 scenarios on Dec 2 and Dec 3, same prompt, same
@@ -684,10 +697,9 @@ publish judge and baseline agreement (accuracy, kappa, missed-unfaithful
 rate) for every judge configuration on the same labels; re-judge both runs
 with a strong third-party judge, Opus 4.8, and re-cut the baseline on it
 if the labels bear it out; decide, with the labels in hand, whether the
-gate should block on the judged layer or only report it (finding #5); and
-teach the lexical baseline negation. Further scenarios should target the
-judge-free layers, which failed three runs in 500 and so still barely
-discriminate.
+gate should block on the judged layer or only report it (finding #5).
+Further scenarios should target the judge-free layers, which failed three
+runs in 500 and so still barely discriminate.
 
 ## License
 
