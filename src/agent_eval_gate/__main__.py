@@ -95,6 +95,7 @@ def cmd_rejudge(args: argparse.Namespace) -> int:
             out_dir=out_dir,
             concurrency=args.concurrency,
             on_outcome=progress,
+            retry_errors=args.retry_errors,
         )
     )
     print(file=sys.stderr)
@@ -182,6 +183,11 @@ def main(argv: list[str] | None = None) -> int:
     rj.add_argument("--judge-version", default="v2", choices=sorted(JUDGE_VERSIONS))
     rj.add_argument("--out", required=True, help="output directory for the new results.json")
     rj.add_argument("--concurrency", type=int, default=DEFAULT_CONCURRENCY)
+    rj.add_argument(
+        "--retry-errors",
+        action="store_true",
+        help="keep clean verdicts already in --out and re-score only runs with harness errors",
+    )
     rj.set_defaults(func=cmd_rejudge)
 
     rep = sub.add_parser("report", help="re-render a saved results.json")

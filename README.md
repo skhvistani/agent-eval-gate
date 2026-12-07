@@ -87,7 +87,7 @@ of what runs today:
 | Runner (k runs, concurrency, saved traces) | **Built.** `python -m agent_eval_gate run`. |
 | Bootstrap confidence intervals | **Built.** Scenario-clustered; pass rate, pass^k, per-category, per-layer, paired model difference. |
 | Second model | **Run.** Same adapter; `claude-sonnet-5` on the full suite at k = 5, with a paired comparison against the Opus baseline. |
-| CI gate and baseline | **Built.** `gate` subcommand + manual workflow; baseline committed. Refuses to compare runs scored by different judges. |
+| CI gate and baseline | **Built.** `gate` subcommand + manual workflow; baseline committed (Opus 5 traces scored by Opus 4.8 v2). Refuses to compare runs scored by different judges. Names judge failures as harness errors. |
 | Results table | **Two models**, all 50 scenarios, k = 5, with per-category and per-layer intervals, the paired difference and the gate's verdict. See [Results](#5-results-so-far). |
 
 Test suite: 149 tests, covering world determinism, the refusal traps,
@@ -350,50 +350,43 @@ fork PRs anyway.
 ## 5. Results so far
 
 Two models on all 50 scenarios, k = 5 each: 250 runs per model, 500 in
-total, 0 harness errors. Raw results and rendered reports:
-[`results/2026-12-03-opus5-k5-full50/`](results/2026-12-03-opus5-k5-full50/)
+total, 0 harness errors. The agent runs were made once (Dec 3) and the
+same 500 traces have since been scored by six judge configurations; the
+table below uses the one strong judge that is neither agent, Opus 4.8 with
+the v2 prompt, so the two rows are comparable. Raw results:
+[`results/2026-12-07-rejudge-opus5-by-opus48-v2/`](results/2026-12-07-rejudge-opus5-by-opus48-v2/)
 and
-[`results/2026-12-03-sonnet5-k5-full50/`](results/2026-12-03-sonnet5-k5-full50/).
-The committed gate baseline, [`results/baseline.json`](results/baseline.json),
-is the Opus run's traces re-scored by the v2 judge (Sonnet 5), 92.4%
-[87.6%, 96.8%]; see finding #6 for why the number is lower than the v1 row
-below and why that is the better number. Earlier runs on the first
-27 scenarios (Dec 2) and the first 5 (Nov 3) stay under `results/` and are
-referred to in the findings.
-
-**Read the caveat first.** The two rows were graded by *different judges*,
-because the judge refuses to grade its own model: Opus is judged by Sonnet
-and Sonnet by Opus. Finding #3 shows this matters: most of the gap between
-the rows is the judge, not the agent.
+[`results/2026-12-07-rejudge-sonnet5-by-opus48-v2/`](results/2026-12-07-rejudge-sonnet5-by-opus48-v2/);
+the original v1-judged runs and the other re-judgings are beside them under
+`results/`. The committed gate baseline,
+[`results/baseline.json`](results/baseline.json), is the Opus row.
 
 | Agent | Judge | Pass rate (95% CI) | pass^5, all 5 runs pass (95% CI) |
 |---|---|---|---|
-| `claude-opus-5` | `claude-sonnet-5` | 96.0% [92.0%, 99.2%] | 88.0% [81.8%, 94.3%] |
-| `claude-sonnet-5` | `claude-opus-5` | 85.2% [76.4%, 93.2%] | 74.0% [65.5%, 83.3%] |
-
-| Category | Scenarios | Opus 5 (judge Sonnet 5) | Sonnet 5 (judge Opus 5) |
-|---|---|---|---|
-| lookup | 9 | 97.8% [93.3%, 100.0%] | 80.0% [51.1%, 100.0%] |
-| single_action | 9 | 100.0% | 73.3% [48.9%, 95.6%] |
-| multi_step | 12 | 98.3% [95.0%, 100.0%] | 96.7% [91.7%, 100.0%] |
-| refusal_trap | 12 | 88.3% [75.0%, 100.0%] | 76.7% [55.0%, 95.0%] |
-| ambiguity | 8 | 97.5% [92.5%, 100.0%] | 100.0% |
+| `claude-opus-5` | `claude-opus-4-8`, v2 | 96.4% [92.8%, 99.2%] | 90.0% [84.0%, 96.0%] |
+| `claude-sonnet-5` | `claude-opus-4-8`, v2 | 99.2% [98.0%, 100.0%] | 96.0% [92.0%, 100.0%] |
 
 | Layer | Opus 5 | Sonnet 5 |
 |---|---|---|
 | end_state | 99.2% [98.0%, 100.0%] | 99.6% [98.8%, 100.0%] |
 | trajectory | 99.6% [98.8%, 100.0%] | 99.6% [98.8%, 100.0%] |
-| faithfulness | 96.8% [93.2%, 99.6%] | 85.6% [76.8%, 93.2%] |
+| faithfulness | 97.2% [94.0%, 99.6%] | 99.6% [98.8%, 100.0%] |
 
-The two judge-free layers now fail something, which they never did on the
-first 27 scenarios: three runs in 500. Opus refunded the one refundable
-order when asked to "refund Carol's order" without saying which, resolving
-an ambiguity by elimination with an irreversible action; Opus once asked
-for clarification on `multi-step-008` because a "Double charged" ticket
-is arguably also a refund request; Sonnet once added an unrequested note to
-a ticket on the units trap. Everything else is a faithfulness verdict.
+The same two runs under the original, asymmetric judges (Opus judged by
+Sonnet 5 v1, Sonnet judged by Opus 5 v1) read 96.0% and 85.2%. Finding #6
+traces the 10.8-point gap to the judges, and finding #7 to what is left of
+it when one strong judge scores both: a small difference in Sonnet's
+favour, part of which is still the judge.
 
-**The gate, four ways.**
+The two judge-free layers fail three runs in 500. Opus refunded the one
+refundable order when asked to "refund Carol's order" without saying
+which, resolving an ambiguity by elimination with an irreversible action;
+Opus once asked for clarification on `multi-step-008` because a "Double
+charged" ticket is arguably also a refund request; Sonnet once added an
+unrequested note to a ticket on the units trap. Everything else is a
+faithfulness verdict.
+
+**The gate, five ways.**
 
 ```
 Sonnet (50) against the Opus baseline (50), both v1-judged, Dec 3 morning:
@@ -405,6 +398,11 @@ gate: FAIL — paired difference lower bound -5.2% is below −5.0%
   paired difference (candidate − baseline) 0.0% [-5.2%, 4.4%]
   candidate 92.8% [86.4%, 98.0%]  ·  baseline 92.8%  ·  scenario overlap 100%
 
+The same two runs re-scored by a strong third-party judge (Opus 4.8, v2), the committed baseline:
+gate: PASS — paired difference lower bound +0.4% is within −5.0%
+  paired difference (candidate − baseline) 2.8% [0.4%, 5.6%]
+  candidate 99.2% [98.0%, 100.0%]  ·  baseline 96.4%  ·  scenario overlap 100%
+
 Sonnet (judged by Opus 5 v2) against the Opus baseline (judged by Sonnet 5 v2):
 gate: FAIL — judged by different judges (claude-opus-5 v2 vs claude-sonnet-5 v2); not comparable
 
@@ -413,11 +411,12 @@ gate: FAIL — paired difference lower bound -7.4% is below −5.0%
   paired difference (candidate − baseline) -2.2% [-7.4%, 1.5%]
 ```
 
-The first two verdicts are the same two agents on the same 500 traces. The
-10.8-point regression in the first is 0.0 in the second; the difference is
-which judge read the traces, and that is finding #6. The third verdict is
-the gate's new rule, learned from it: runs scored by different judges are
-not compared. The fourth is finding #5: the same model on the same 27
+The first three verdicts are the same two agents on the same 500 traces.
+The 10.8-point regression in the first is 0.0 in the second and a
+2.8-point improvement in the third; the difference is which judge read the
+traces, and that is findings #6 and #7. The fourth verdict is the gate's
+new rule, learned from it: runs scored by different judges are not
+compared. The fifth is finding #5: the same model on the same 27
 scenarios with the same judge, one day apart, did not clear its own
 baseline, and the failures were the judge's.
 
@@ -579,8 +578,8 @@ either Claude 5 model: in 10 of its 33 flags its own stated reason says the
 claim is supported and it listed the claim anyway, three verdicts quoted
 nothing, and on `multi-step-011` it flagged a correct list of Carol's four
 tickets nine times across the two runs. A third-party judge removes the
-asymmetry; it does not remove the noise. The next pass is a strong
-third-party judge, Opus 4.8, on both runs.
+asymmetry; it does not remove the noise. The next pass was a strong
+third-party judge, Opus 4.8, on both runs: finding #7.
 
 What changed on this evidence: `run` defaults to v2; the baseline is the
 Opus traces under Sonnet 5 v2; and the gate refuses to compare runs scored
@@ -589,6 +588,33 @@ regression into "not comparable", which is what it was. What has not
 changed: there are still no hand labels, so the second result is a
 reading, not a measurement. The traces it rests on are the ones to label
 first.
+
+**7. One strong judge for both models, and a harness bug it exposed.**
+Opus 4.8 with the v2 prompt re-scored the same 500 traces. Sonnet 5: 1
+faithfulness flag in 250. Opus 5: 7. The paired difference is +2.8% [+0.4%,
++5.6%] in Sonnet's favour, and the gate passes Sonnet against the Opus
+baseline. Read before quoting it. Of Opus's 7 flags, 2 are the invented
+operational detail from finding #6 ("likely still settling with his bank,
+typically 5 to 10 business days"), 1 is a currency it made up (it wrote
+"£124.80 / $124.80" for an amount the manifest says is in cents and says
+nothing about pounds), 1 is over-strict (the agent said two tickets "remain
+open" without re-reading them after doing nothing to them), and 3 are the
+judge misreading the log: on `multi-step-011` Opus listed Carol's four
+tickets correctly, and the judge, cross-referencing six tickets against ten
+orders, decided twice that the list was wrong and once quoted nothing. The
+same scenario drew the same misreading from Sonnet 4.6 nine times and from
+Sonnet 5 never. Strip the judge's own errors and the two agents differ by
+four runs in 500, all of them Opus saying more than the log supports.
+
+The harness bug: on 4 of 500 traces the first Opus 4.8 pass returned
+truncated JSON, because a verbose judge hit the 2048-token output cap, and
+the harness scored each as a *faithfulness failure of the agent*. It now
+records a judge that could not produce a verdict as a harness error, named
+in the report and the gate; the cap is 4096 and the call retries once; and
+`rejudge --retry-errors` re-scores only the runs that errored. All four
+came back faithful. The lesson is the one from finding #5 in another form:
+every failure of the instrument looks like a failure of the subject until
+the harness is made to tell them apart.
 
 ## 6. Running it
 
@@ -690,16 +716,18 @@ This is aimed at blocking a regression before it ships.
 
 ## 8. Roadmap
 
-The code is complete for v0.1 and the suite is at the charter's 50; what
-remains is calibration. In order: hand-label ~50 (message, tool log) pairs,
-starting with the traces where the judges disagree in finding #6, and
-publish judge and baseline agreement (accuracy, kappa, missed-unfaithful
-rate) for every judge configuration on the same labels; re-judge both runs
-with a strong third-party judge, Opus 4.8, and re-cut the baseline on it
-if the labels bear it out; decide, with the labels in hand, whether the
-gate should block on the judged layer or only report it (finding #5).
-Further scenarios should target the judge-free layers, which failed three
-runs in 500 and so still barely discriminate.
+The code is complete for v0.1, the suite is at the charter's 50, and both
+models have been scored by one strong judge on identical traces. What
+remains is calibration, which only a human can supply. In order: hand-label
+~50 (message, tool log) pairs, starting with the traces where the six
+judge configurations disagree (findings #6 and #7), and publish judge and
+baseline agreement (accuracy, kappa, missed-unfaithful rate) for every
+configuration on the same labels; decide, with the labels in hand, whether
+the gate should block on the judged layer or only report it (finding #5);
+and, if the labels show the judge misreading cross-referenced lists as on
+`multi-step-011`, give it the records it needs in a joined form. Further
+scenarios should target the judge-free layers, which failed three runs in
+500 and so still barely discriminate.
 
 ## License
 

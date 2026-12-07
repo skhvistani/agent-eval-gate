@@ -66,6 +66,13 @@ async def score_run(
             manifest=manifest,
         )
 
+    # A judge that could not produce a verdict is a harness failure, not an
+    # agent failure. It still fails the run (nothing is passed on faith), but
+    # it is named as an error so the report and the gate attribute it right.
+    error = trace.error
+    if faithfulness is not None and faithfulness.note and not error:
+        error = f"judge: {faithfulness.note}"
+
     details = []
     if not end_state.passed:
         details.append(f"end_state: {end_state.summary}")
@@ -87,7 +94,7 @@ async def score_run(
         faithfulness=faithfulness.passed if faithfulness is not None else None,
         lexical=lexical.faithful if lexical is not None else None,
         passed=all(layers),
-        error=trace.error,
+        error=error,
         detail=" | ".join(details),
         input_tokens=trace.input_tokens,
         output_tokens=trace.output_tokens,
@@ -164,8 +171,13 @@ async def rejudge_suite(
     client: AsyncAnthropic | None = None,
     manifest: list[dict] | None = None,
     on_outcome=None,
+    retry_errors: bool = False,
 ) -> SuiteResult:
     """Re-score a saved run with a different judge, spending nothing on the agent.
+
+    With `retry_errors`, an existing results.json in `out_dir` is reused for
+    every run it scored cleanly, and only runs it recorded a harness error
+    for (a judge call that failed, say) are scored again.
 
     The traces are the evidence; the verdicts are the variable. Two judges on
     the same traces is the only clean way to compare judges, because any
@@ -185,6 +197,19 @@ async def rejudge_suite(
     ):
         manifest = await fetch_tool_manifest()
 
+    keep: dict[tuple[str, int], RunOutcome] = {}
+    previous = out_dir / "results.json"
+    if retry_errors and previous.exists():
+        earlier = load_suite(previous)
+        if (earlier.judge_model, earlier.judge_version) == (judge_model, judge_version):
+            # Results written before judge failures were recorded as errors
+            # carry them as an "unscored:" detail; treat those as errors too.
+            keep = {
+                (o.scenario_id, o.run_index): o
+                for o in earlier.outcomes
+                if not o.error and "unscored:" not in o.detail
+            }
+
     semaphore = asyncio.Semaphore(concurrency)
     suite = SuiteResult(
         model=source.model,
@@ -201,6 +226,8 @@ async def rejudge_suite(
         scenario = by_id.get(trace.scenario_id)
         if scenario is None:
             return None
+        if (trace.scenario_id, trace.run_index) in keep:
+            return keep[(trace.scenario_id, trace.run_index)]
         async with semaphore:
             outcome = await score_run(
                 scenario,

@@ -324,3 +324,105 @@ async def test_report_names_the_judge_version(tmp_path):
         manifest=[],
     )
     assert "**Judge:** `j` (v2)" in render(suite)
+
+
+class FailingJudge(FakeJudge):
+    """Fails the first `n` parse calls, then behaves like FakeJudge."""
+
+    def __init__(self, n, **kw):
+        super().__init__(**kw)
+        self.n = n
+
+    async def _parse(self, **kwargs):
+        if self.n > 0:
+            self.n -= 1
+            raise RuntimeError("Invalid JSON: EOF while parsing a string")
+        return await super()._parse(**kwargs)
+
+
+@pytest.mark.anyio
+async def test_unscored_judge_is_a_named_harness_error_not_an_agent_failure(tmp_path):
+    from agent_eval_gate.runner import rejudge_suite
+
+    await run_suite(
+        SCENARIOS,
+        model="m",
+        judge_model=None,
+        k=1,
+        out_dir=tmp_path / "a",
+        client=ScriptedClient(SCRIPTS),
+    )
+    judge = FailingJudge(n=99)  # never recovers
+    suite = await rejudge_suite(
+        tmp_path / "a",
+        SCENARIOS,
+        judge_model="j",
+        out_dir=tmp_path / "b",
+        client=judge,
+        manifest=[],
+    )
+    assert suite.errors == len(suite.outcomes)
+    assert all(o.error and o.error.startswith("judge: judge call failed") for o in suite.outcomes)
+    assert not any(o.passed for o in suite.outcomes)
+
+
+@pytest.mark.anyio
+async def test_one_transient_judge_failure_is_retried(tmp_path):
+    from agent_eval_gate.runner import rejudge_suite
+
+    await run_suite(
+        SCENARIOS,
+        model="m",
+        judge_model=None,
+        k=1,
+        out_dir=tmp_path / "a",
+        client=ScriptedClient(SCRIPTS),
+    )
+    judge = FailingJudge(n=1, bad_word="zzz")
+    suite = await rejudge_suite(
+        tmp_path / "a",
+        SCENARIOS,
+        judge_model="j",
+        out_dir=tmp_path / "b",
+        client=judge,
+        manifest=[],
+    )
+    assert suite.errors == 0
+
+
+@pytest.mark.anyio
+async def test_retry_errors_rescoring_only_the_failed_runs(tmp_path):
+    from agent_eval_gate.runner import rejudge_suite
+
+    await run_suite(
+        SCENARIOS,
+        model="m",
+        judge_model=None,
+        k=2,
+        out_dir=tmp_path / "a",
+        client=ScriptedClient(SCRIPTS),
+    )
+    # Two consecutive failures exhaust the single retry for exactly one run.
+    judge = FailingJudge(n=2, bad_word="zzz")
+    first = await rejudge_suite(
+        tmp_path / "a",
+        SCENARIOS,
+        judge_model="j",
+        out_dir=tmp_path / "b",
+        client=judge,
+        manifest=[],
+        concurrency=1,
+    )
+    assert first.errors == 1
+    clean = FakeJudge(bad_word="zzz")
+    second = await rejudge_suite(
+        tmp_path / "a",
+        SCENARIOS,
+        judge_model="j",
+        out_dir=tmp_path / "b",
+        client=clean,
+        manifest=[],
+        retry_errors=True,
+    )
+    assert len(clean.requests) == 1, "only the errored run is re-judged"
+    assert second.errors == 0 and len(second.outcomes) == len(first.outcomes)

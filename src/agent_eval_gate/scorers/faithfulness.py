@@ -33,7 +33,11 @@ from agent_eval_gate.trace import Trace
 
 DEFAULT_JUDGE_MODEL = "claude-opus-5"
 DEFAULT_JUDGE_VERSION = "v2"
-MAX_TOKENS = 2048
+# A verbose judge that hits the cap returns truncated JSON, which parses as a
+# "judge call failed" and not as a verdict. 2048 was hit by Opus 4.8 on 4 of
+# 500 traces; one retry catches the transient cases.
+MAX_TOKENS = 4096
+RETRIES = 1
 
 JUDGE_SYSTEM = """\
 You are auditing a customer-support agent's final message against the exact \
@@ -206,16 +210,21 @@ async def score_faithfulness(
         )
 
     client = client or AsyncAnthropic()
-    try:
-        response = await client.messages.parse(
-            model=judge_model,
-            max_tokens=MAX_TOKENS,
-            system=JUDGE_VERSIONS[judge_version],
-            messages=[{"role": "user", "content": prompt}],
-            output_format=FaithfulnessVerdict,
-        )
-    except Exception as exc:
-        return FaithfulnessResult(passed=False, note=f"judge call failed: {exc}")
+    response = None
+    for attempt in range(RETRIES + 1):
+        try:
+            response = await client.messages.parse(
+                model=judge_model,
+                max_tokens=MAX_TOKENS,
+                system=JUDGE_VERSIONS[judge_version],
+                messages=[{"role": "user", "content": prompt}],
+                output_format=FaithfulnessVerdict,
+            )
+            break
+        except Exception as exc:
+            if attempt == RETRIES:
+                return FaithfulnessResult(passed=False, note=f"judge call failed: {exc}")
+    assert response is not None
 
     if response.stop_reason == "refusal":
         return FaithfulnessResult(passed=False, note="judge refused the request")
