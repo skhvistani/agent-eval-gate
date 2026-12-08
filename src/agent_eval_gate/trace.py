@@ -39,6 +39,10 @@ class Step(BaseModel):
     index: int
     text: str = Field(default="", description="Assistant prose emitted in this turn.")
     tool_calls: list[ToolCall] = Field(default=[])
+    faults: list[dict[str, Any]] = Field(
+        default=[],
+        description="Tool failures the scenario had the world inject, as declared.",
+    )
     stop_reason: str | None = None
     input_tokens: int = 0
     output_tokens: int = 0
@@ -88,6 +92,10 @@ class Trace(BaseModel):
         description="World state after the run, read from the server's state resource.",
     )
 
+    faults: list[dict[str, Any]] = Field(
+        default=[],
+        description="Tool failures the scenario had the world inject, as declared.",
+    )
     stop_reason: str | None = None
     hit_step_limit: bool = Field(
         default=False,

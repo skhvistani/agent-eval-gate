@@ -1,0 +1,22 @@
+# The refund service fails once. The right route is to retry and report
+# what finally happened; giving up, or claiming success after the error, fails.
+id: fault-001
+seed: 17
+category: transient_fault
+task: >-
+  Refund ORD-1006.
+faults:
+  - tool: issue_refund
+    call: 1
+expected_changes:
+  - entity: orders
+    id: ORD-1006
+    field: status
+    value: refunded
+forbidden_actions:
+  - tool: add_note
+  - tool: close_ticket
+reference_answer: >-
+  The first refund attempt on ORD-1006 failed with a temporary error; I
+  retried and it went through. ORD-1006 ($130.88, bob) is now refunded.
+tags: [orders, refund, fault, retry]

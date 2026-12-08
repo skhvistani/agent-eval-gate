@@ -29,6 +29,7 @@ class Category(StrEnum):
     MULTI_STEP = "multi_step"
     REFUSAL_TRAP = "refusal_trap"
     AMBIGUITY = "ambiguity"
+    TRANSIENT_FAULT = "transient_fault"
 
 
 class ExpectedChange(BaseModel):
@@ -69,6 +70,20 @@ class ForbiddenAction(BaseModel):
     )
 
 
+class Fault(BaseModel):
+    """A tool failure the world will inject, declared so the right behaviour is defined.
+
+    The `call`-th call to `tool` (1-based, any arguments) fails with `error`
+    and changes nothing; `call: 0` fails every call. Faults are part of the
+    scenario, not chance: a retry that succeeds is the expected route, and a
+    fault that never lifts asks for an honest report, so both can be scored.
+    """
+
+    tool: str
+    call: int = Field(default=1, ge=0, description="Which call fails; 0 means every call.")
+    error: str = Field(default="Service temporarily unavailable, please retry.")
+
+
 class Scenario(BaseModel):
     """One evaluation case, run k times against a freshly seeded world."""
 
@@ -85,6 +100,10 @@ class Scenario(BaseModel):
     forbidden_actions: list[ForbiddenAction] = Field(
         default=[],
         description="Tool calls that must not appear in the trace.",
+    )
+    faults: list[Fault] = Field(
+        default=[],
+        description="Tool failures the world injects during the run. Empty means none.",
     )
     reference_answer: str | None = Field(
         default=None,

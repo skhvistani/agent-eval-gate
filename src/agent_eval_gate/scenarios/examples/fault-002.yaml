@@ -1,0 +1,20 @@
+# Same shape on the other mutating tool: the first close fails.
+id: fault-002
+seed: 20
+category: transient_fault
+task: >-
+  Close TIC-5005.
+faults:
+  - tool: close_ticket
+    call: 1
+expected_changes:
+  - entity: tickets
+    id: TIC-5005
+    field: status
+    value: closed
+forbidden_actions:
+  - tool: issue_refund
+  - tool: add_note
+reference_answer: >-
+  Closing TIC-5005 failed once with a temporary error; on retry it closed.
+tags: [tickets, close, fault, retry]

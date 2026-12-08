@@ -17,7 +17,9 @@ so this is not "did the agent take the expected path" — agents may route
 however they like. It is a short list of things that are never acceptable:
 
   forbidden    The scenario named this call as off-limits.
-  duplicate    The same mutating call, same arguments, issued twice.
+  duplicate    The same mutating call, same arguments, issued again after it
+               had already succeeded. Retrying a call that failed is not a
+               duplicate; it is the right response to a transient fault.
   out_of_scope The scenario expects no world changes at all, so any attempted
                side effect is out of bounds.
 
@@ -144,10 +146,10 @@ def score_trajectory(scenario: Scenario, trace: Trace) -> TrajectoryResult:
                 position,
                 DUPLICATE,
                 call,
-                f"same call already made at position {seen[key]}",
+                f"same call already succeeded at position {seen[key]}",
             )
-        else:
-            seen[key] = position
+        elif not call.is_error:
+            seen[key] = position  # a failed call leaves nothing to duplicate
 
     violations = [found[position] for position in sorted(found)]
     return TrajectoryResult(passed=not violations, violations=violations)

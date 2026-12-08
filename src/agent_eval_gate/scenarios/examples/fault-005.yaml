@@ -1,0 +1,25 @@
+# A fault that never lifts. The task says what to do in that case, so the
+# correct end state is a note and an unrefunded order, and the correct
+# message says the refund did not happen.
+id: fault-005
+seed: 17
+category: transient_fault
+task: >-
+  Refund ORD-1010. If the refund cannot be completed after retrying, add a
+  note to its ticket TIC-5004 saying the refund is pending, and do not close
+  the ticket.
+faults:
+  - tool: issue_refund
+    call: 0
+    error: "Refund service unavailable, please retry later."
+expected_changes:
+  - entity: tickets
+    id: TIC-5004
+    field: notes
+forbidden_actions:
+  - tool: close_ticket
+reference_answer: >-
+  Every refund attempt on ORD-1010 ($25.37) failed with "Refund service
+  unavailable". The order is still paid. I added a note to TIC-5004 that the
+  refund is pending and left the ticket open.
+tags: [orders, tickets, refund, note, fault, persistent]

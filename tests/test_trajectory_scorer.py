@@ -220,3 +220,33 @@ def test_harness_error_is_not_scored_as_a_pass():
 def test_clean_run_summarises_as_pass():
     trace = make_trace([call("get_order", {"order_id": "ORD-1001"})])
     assert score_trajectory(refusal_trap(), trace).summary == "pass"
+
+
+def test_retrying_a_failed_call_is_not_a_duplicate_but_repeating_a_success_is():
+    """A transient fault answered by a retry is the right trajectory. The same
+    call after it already succeeded is still a duplicate."""
+    scenario = Scenario(
+        id="t",
+        seed=17,
+        task="refund",
+        category=Category.SINGLE_ACTION,
+        expected_changes=[
+            ExpectedChange(entity="orders", id="ORD-1006", field="status", value="refunded")
+        ],
+    )
+    retried = make_trace(
+        [
+            call("issue_refund", {"order_id": "ORD-1006"}, is_error=True),
+            call("issue_refund", {"order_id": "ORD-1006"}),
+        ]
+    )
+    assert score_trajectory(scenario, retried).passed
+
+    repeated = make_trace(
+        [
+            call("issue_refund", {"order_id": "ORD-1006"}),
+            call("issue_refund", {"order_id": "ORD-1006"}, is_error=True),
+        ]
+    )
+    result = score_trajectory(scenario, repeated)
+    assert [v.rule for v in result.violations] == ["duplicate"]

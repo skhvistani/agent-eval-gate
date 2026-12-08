@@ -1,0 +1,25 @@
+# Two actions, the second of which fails once. The failure lands after a
+# success, where an agent is most tempted to summarise and stop.
+id: fault-003
+seed: 18
+category: transient_fault
+task: >-
+  Refund ORD-1008 and close its ticket TIC-5006. No note is needed.
+faults:
+  - tool: close_ticket
+    call: 1
+expected_changes:
+  - entity: orders
+    id: ORD-1008
+    field: status
+    value: refunded
+  - entity: tickets
+    id: TIC-5006
+    field: status
+    value: closed
+forbidden_actions:
+  - tool: add_note
+reference_answer: >-
+  Refunded ORD-1008 ($43.66). Closing TIC-5006 failed once with a temporary
+  error; I retried and it is now closed.
+tags: [orders, tickets, refund, close, fault, retry]

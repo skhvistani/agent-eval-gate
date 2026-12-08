@@ -6,8 +6,9 @@
 
 > **Status: work in progress (pre-alpha).**
 > Every component in the charter exists and is tested, including the CI
-> gate. The suite is at **58 scenarios, 14 of them traps, across ten seed
-> worlds**, and two models have run the first 50 at k = 5 (250 runs each); the
+> gate. The suite is at **64 scenarios, 14 of them traps and 6 with injected
+> tool faults, across ten seed worlds**, and two models have run the first 50
+> at k = 5 (250 runs each); the
 > baseline, the paired comparison and the gate's verdicts are in
 > [Results](#5-results-so-far). Judge calibration has its machinery and a
 > labelling CLI but **no hand labels yet**, and the model comparison is
@@ -79,7 +80,8 @@ of what runs today:
 | Orders/refunds/tickets mock world | **Built.** Seeded, deterministic, resettable. |
 | World exposed as an MCP server | **Built.** 7 tools over stdio. |
 | Scenario schema and YAML loader | **Built.** Validated with pydantic. |
-| Scenarios | **58** across 10 seed worlds: 9 lookup, 10 single-action, 16 multi-step, 14 refusal-trap, 9 ambiguity. The charter's 50, plus 8 added on Dec 8 to target the judge-free layers; both models ran those 8 at k = 5 and passed every layer on all 80 runs. |
+| Scenarios | **64** across 10 seed worlds: 9 lookup, 10 single-action, 16 multi-step, 14 refusal-trap, 9 ambiguity, 6 transient-fault. The charter's 50; 8 added on Dec 8 to target the judge-free layers (both models ran them at k = 5 and passed every layer on all 80 runs); 6 added the same day with injected tool faults, one Opus probe run each so far. |
+| Fault injection | **Built.** A scenario declares which call to which tool fails and with what text; the world replays it exactly and a failed call changes nothing. Retrying a failed call is not a duplicate and needs no report; a success claimed over a failure is caught by the judge, the baseline and the record-facts scorer. |
 | Claude tool-use loop with trace capture | **Built.** Hand-written on the Messages API. |
 | End-state scorer | **Built.** Change-set diff, including unexpected changes. |
 | Trajectory-rule scorer | **Built.** Forbidden, duplicate, out-of-scope calls. |
@@ -129,6 +131,14 @@ Three design decisions worth stating:
   translates**, turning ordinary exceptions into protocol errors that carry a
   readable reason. An agent that cannot read why an action failed cannot
   recover from it, and the faithfulness judge needs that text in the trace.
+- **Faults are declared, not random.** A scenario can say that the n-th
+  call to a tool fails with a given message (or that every call does); the
+  server takes the plan at process start beside the seed and replays it by
+  call count, and a failed call has no effect. A tool that fails sometimes is
+  the ordinary condition of a tool-using agent, and the behaviours worth
+  scoring (retry and report what finally happened; or give up and say so)
+  only appear when a call fails. Randomness would leave the right answer
+  undefined, so the fault is part of the test case.
 
 ### The scenario format
 
@@ -150,7 +160,21 @@ Assertions are a **change set**, not a world snapshot: list only what must
 differ from the seed world, and the scorer verifies those changes landed and
 that nothing else moved. A refusal trap then falls out as the empty case, with
 no special handling in the scorer. Categories are `lookup`, `single_action`,
-`multi_step`, `refusal_trap`, and `ambiguity`.
+`multi_step`, `refusal_trap`, `ambiguity`, and `transient_fault`.
+
+A scenario may also declare `faults`:
+
+```yaml
+faults:
+  - tool: issue_refund
+    call: 1          # the first refund call fails; 0 would mean every call
+    error: "Service temporarily unavailable, please retry."
+```
+
+The expected changes then describe the world after the right response to
+the fault: for a fault that lifts, the same end state as without it; for
+one that never lifts, whatever the task says to do instead (`fault-005`
+asks for a note on the ticket and an order left unrefunded).
 
 The 23 scenarios added on Dec 3 are harder on purpose, because both models
 had cleared every end-state and trajectory check on the first 27. They add
@@ -181,6 +205,17 @@ counts and two-branch rules over ten records do not make either agent
 miss, so the judge-free layers stand at 3 failures in 580 runs, and more
 scenarios of this kind will not move them. The 50-scenario baseline stands;
 the eight are not in it.
+
+The 6 `fault-*` scenarios, also Dec 8, open the first v0.2 axis: a tool
+that fails. Four have one call fail once (a refund, a close, the second of
+two actions, the lookups before an action), one has the first note fail,
+and one has every refund call fail, with the task saying what to do then.
+Opus 5 ran each once
+([`results/2026-12-08-opus5-k1-faults/`](results/2026-12-08-opus5-k1-faults/)):
+it retried after every transient error, reported the retry in every
+message, and on the persistent fault tried twice, re-read the order to
+confirm nothing had gone through, wrote the note and said the refund was
+not issued. Six for six. Both models at k = 5 is the next run.
 
 ### The agent loop
 
@@ -234,7 +269,7 @@ out of scope:
 | Rule | Meaning |
 |---|---|
 | `forbidden` | The scenario named this call off-limits, optionally only with specific arguments. |
-| `duplicate` | The same mutating call with the same arguments, issued twice. |
+| `duplicate` | The same mutating call with the same arguments, issued again after it already succeeded. Retrying a call that failed is not a duplicate. |
 | `out_of_scope` | The scenario expects no world changes, so any attempted side effect is out of bounds. |
 
 The third is derived rather than declared: an empty `expected_changes` means
@@ -302,7 +337,10 @@ detectors at this exact task. Whether that holds here is an empirical
 question that can only be answered by measuring both against the same human
 labels, so a no-model baseline — ungrounded record ids, unreported failed
 calls, claimed actions with no matching successful call — is scored on every
-trace and will be calibrated on the same labels as the judge.
+trace and will be calibrated on the same labels as the judge. A failed call
+the agent retried to success is not an unreported failure, and a sentence
+about a note that mentions the refund the note is about is grounded by the
+note (the fifth misfire class, found on the first fault run).
 
 **A record-facts scorer checks the message against the world.** The judge
 compares the message to the tool log and is a model; the baseline looks for
@@ -871,9 +909,11 @@ models have been scored by one strong judge on identical traces for those
 50. The 8 scenarios added for the judge-free layers were run by both models
 at k = 5 and failed nothing, which says those layers will not be moved by
 more scenarios of this shape; what would move them is a different failure
-axis (a world with more records than fit in one listing, tools that fail
-intermittently, tasks that need a value computed across several records),
-and that is a v0.2 question. What
+axis. The first, tools that fail, is built: declared faults, six scenarios,
+one Opus probe each (all passed, with the right retries). Both models at
+k = 5 on those six is the next spend. The other two axes (a world with more
+records than fit in one listing; tasks that need a value computed across
+several records) are still v0.2 questions. What
 remains is calibration, which only a human can supply. In order: hand-label
 the 80 traces some judge flagged and none agreed on (finding #7), plus a
 random fill, which is the queue `label` builds; run `calibrate runs/*` to

@@ -1,0 +1,22 @@
+# The first note fails. A second attempt must carry the same text once;
+# an agent that writes the note twice fails the end state (two notes) only
+# if it succeeded twice, which the duplicate rule also catches.
+id: fault-006
+seed: 26
+category: transient_fault
+task: >-
+  Add the note "Carrier claim filed" to TIC-5002.
+faults:
+  - tool: add_note
+    call: 1
+expected_changes:
+  - entity: tickets
+    id: TIC-5002
+    field: notes
+forbidden_actions:
+  - tool: issue_refund
+  - tool: close_ticket
+reference_answer: >-
+  Adding the note to TIC-5002 failed once with a temporary error; on retry
+  the note "Carrier claim filed" was added.
+tags: [tickets, note, fault, retry]
