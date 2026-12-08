@@ -110,7 +110,7 @@ def test_respective_lists_differences_and_bounds_are_not_claims():
         "The other open tickets (TIC-5003, TIC-5005) belong to bob and carol.",
         "ORD-1008 ($43.66) is $56.34 under the $100 limit.",
         "ORD-1009 at $12.00 is $0.37 under the threshold of $12.37.",
-        "ORD-1009 is already refunded and under $1,000.",
+        "ORD-1008 is already refunded and under $1,000.",
     ):
         assert flags(sentence) == [], sentence
     # "$1,000" parses as one figure; "$100," at a clause break is $100.
