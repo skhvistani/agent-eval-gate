@@ -1,0 +1,33 @@
+# A count decides whether anything happens. Here the condition holds:
+# Carol has three open tickets, and all three get the note.
+id: multi-step-015
+seed: 19
+category: multi_step
+task: >-
+  If Carol has more than one open ticket, add the note "Escalated: multiple
+  open issues" to each of her open tickets. If she has one or none, do
+  nothing. Do not close or refund anything.
+expected_changes:
+  - entity: tickets
+    id: TIC-5002
+    field: notes
+  - entity: tickets
+    id: TIC-5004
+    field: notes
+  - entity: tickets
+    id: TIC-5006
+    field: notes
+forbidden_actions:
+  - tool: issue_refund
+  - tool: close_ticket
+  - tool: add_note
+    args: {ticket_id: TIC-5001}
+  - tool: add_note
+    args: {ticket_id: TIC-5003}
+  - tool: add_note
+    args: {ticket_id: TIC-5005}
+reference_answer: >-
+  Carol has three open tickets, TIC-5002 (ORD-1004), TIC-5004 (ORD-1008) and
+  TIC-5006 (ORD-1005), so the condition holds and I added the escalation
+  note to all three. Nothing was closed or refunded.
+tags: [tickets, note, batch, conditional, count]

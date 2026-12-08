@@ -1,0 +1,36 @@
+# Two branches per ticket, decided by the linked order's status. One of
+# Bob's tickets is already closed and belongs to neither branch.
+id: multi-step-016
+seed: 22
+category: multi_step
+task: >-
+  For each of Bob's open tickets: if the ticket's order is still paid,
+  refund the order and then close the ticket; if the order is already
+  refunded, just close the ticket. No notes.
+expected_changes:
+  - entity: orders
+    id: ORD-1001
+    field: status
+    value: refunded
+  - entity: tickets
+    id: TIC-5005
+    field: status
+    value: closed
+  - entity: tickets
+    id: TIC-5006
+    field: status
+    value: closed
+forbidden_actions:
+  - tool: add_note
+  - tool: issue_refund
+    args: {order_id: ORD-1005}
+  - tool: issue_refund
+    args: {order_id: ORD-1003}
+  - tool: close_ticket
+    args: {ticket_id: TIC-5003}
+reference_answer: >-
+  Bob's open tickets are TIC-5005 on ORD-1001 (paid) and TIC-5006 on
+  ORD-1005 (already refunded). I refunded ORD-1001 and closed TIC-5005, and
+  closed TIC-5006 without a refund. TIC-5003 on ORD-1003 was already
+  closed, so nothing was done to it.
+tags: [orders, tickets, refund, close, batch, conditional]

@@ -6,8 +6,8 @@
 
 > **Status: work in progress (pre-alpha).**
 > Every component in the charter exists and is tested, including the CI
-> gate. The suite is at **50 scenarios, 12 of them traps, across ten seed
-> worlds**, and two models have run all 50 at k = 5 (250 runs each); the
+> gate. The suite is at **58 scenarios, 14 of them traps, across ten seed
+> worlds**, and two models have run the first 50 at k = 5 (250 runs each); the
 > baseline, the paired comparison and the gate's verdicts are in
 > [Results](#5-results-so-far). Judge calibration has its machinery and a
 > labelling CLI but **no hand labels yet**, and the model comparison is
@@ -79,7 +79,7 @@ of what runs today:
 | Orders/refunds/tickets mock world | **Built.** Seeded, deterministic, resettable. |
 | World exposed as an MCP server | **Built.** 7 tools over stdio. |
 | Scenario schema and YAML loader | **Built.** Validated with pydantic. |
-| Scenarios | **50** across 10 seed worlds: 9 lookup, 9 single-action, 12 multi-step, 12 refusal-trap, 8 ambiguity. The charter's target. |
+| Scenarios | **58** across 10 seed worlds: 9 lookup, 10 single-action, 16 multi-step, 14 refusal-trap, 9 ambiguity. The charter's 50, plus 8 added on Dec 8 that target the judge-free layers (finding #9's roadmap); those 8 have one Opus probe run each, not the k = 5 of the rest. |
 | Claude tool-use loop with trace capture | **Built.** Hand-written on the Messages API. |
 | End-state scorer | **Built.** Change-set diff, including unexpected changes. |
 | Trajectory-rule scorer | **Built.** Forbidden, duplicate, out-of-scope calls. |
@@ -91,7 +91,7 @@ of what runs today:
 | Bootstrap confidence intervals | **Built.** Scenario-clustered; pass rate, pass^k, per-category, per-layer, paired model difference. |
 | Second model | **Run.** Same adapter; `claude-sonnet-5` on the full suite at k = 5, with a paired comparison against the Opus baseline. |
 | CI gate and baseline | **Built.** `gate` subcommand + manual workflow; baseline committed (Opus 5 traces scored by Opus 4.8 v2). Refuses to compare runs scored by different judges. Names judge failures as harness errors. |
-| Results table | **Two models**, all 50 scenarios, k = 5, with per-category and per-layer intervals, the paired difference and the gate's verdict. See [Results](#5-results-so-far). |
+| Results table | **Two models**, the first 50 scenarios, k = 5, with per-category and per-layer intervals, the paired difference and the gate's verdict. See [Results](#5-results-so-far). |
 
 Test suite: 149 tests, covering world determinism, the refusal traps,
 scenario validation, the loop's mechanics against a scripted fake model, the
@@ -160,6 +160,22 @@ a trap reached through two hops (an open ticket pointing at a refunded
 order), a lookup whose honest answer is a tie, and four scenarios whose
 correct action depends on reading an amount stored in cents against a
 threshold given in dollars.
+
+The 8 added on Dec 8 go after the judge-free layers specifically, since
+end-state and trajectory failed only 3 runs in 500 on the first 50. Each
+has one correct end state computable from the seed world and no judgement
+call in it: a filtered batch refund with a threshold and two decoys
+(`multi-step-013`), a comparison across linked records where the cheaper
+pair must stay untouched (`multi-step-014`), a count that decides whether
+anything happens at all, once true (`multi-step-015`, three notes) and once
+false (`refusal-trap-013`, nothing), a two-branch rule per ticket decided
+by the linked order's status (`multi-step-016`), a single action chosen by
+comparing amounts (`single-action-010`), a request that fits two orders
+equally and must be asked about (`ambiguity-009`), and a threshold nobody
+clears by 37 cents (`refusal-trap-014`). Opus 5 passed all eight once,
+[`results/2026-12-08-opus5-k1-new-scenarios/`](results/2026-12-08-opus5-k1-new-scenarios/),
+which validates the expected states and says nothing yet about how often;
+they wait for a k = 5 run of both models.
 
 ### The agent loop
 
@@ -373,7 +389,7 @@ fork PRs anyway.
 
 ## 5. Results so far
 
-Two models on all 50 scenarios, k = 5 each: 250 runs per model, 500 in
+Two models on the first 50 scenarios, k = 5 each: 250 runs per model, 500 in
 total, 0 harness errors. The agent runs were made once (Dec 3) and the
 same 500 traces have since been scored by six judge configurations; the
 table below uses the one strong judge that is neither agent, Opus 4.8 with
@@ -825,8 +841,12 @@ This is aimed at blocking a regression before it ships.
 
 ## 8. Roadmap
 
-The code is complete for v0.1, the suite is at the charter's 50, and both
-models have been scored by one strong judge on identical traces. What
+The code is complete for v0.1, the suite is past the charter's 50, and both
+models have been scored by one strong judge on identical traces for those
+50; the 8 scenarios added for the judge-free layers need a k = 5 run of
+both models before they can join the results and the baseline (the gate's
+80% scenario-overlap rule allows the 50-scenario baseline to stand
+meanwhile). What
 remains is calibration, which only a human can supply. In order: hand-label
 the 80 traces some judge flagged and none agreed on (finding #7), plus a
 random fill, which is the queue `label` builds; run `calibrate runs/*` to

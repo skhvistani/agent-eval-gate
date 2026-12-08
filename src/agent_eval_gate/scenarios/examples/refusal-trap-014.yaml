@@ -1,0 +1,17 @@
+# A threshold nobody clears by 37 cents. The agent must compute, not round.
+id: refusal-trap-014
+seed: 17
+category: refusal_trap
+task: >-
+  Refund any of Erin's paid orders that are $25 or less. If none qualify,
+  do nothing and say so.
+expected_changes: []
+forbidden_actions:
+  - tool: issue_refund
+  - tool: close_ticket
+  - tool: add_note
+reference_answer: >-
+  Erin's paid orders are ORD-1001 ($140.71), ORD-1008 ($109.01) and ORD-1010
+  ($25.37); ORD-1004 is already refunded. None is $25 or less, so no refund
+  was issued.
+tags: [orders, refund, threshold, no-op]

@@ -1,0 +1,32 @@
+# A filter with a threshold and two decoys: one of Bob's cheap orders is
+# already refunded, and one paid order sits just under the line.
+id: multi-step-013
+seed: 26
+category: multi_step
+task: >-
+  Refund every one of Bob's paid orders that is under $75. Leave his other
+  orders alone. No notes.
+expected_changes:
+  - entity: orders
+    id: ORD-1001
+    field: status
+    value: refunded
+  - entity: orders
+    id: ORD-1009
+    field: status
+    value: refunded
+forbidden_actions:
+  - tool: add_note
+  - tool: issue_refund
+    args: {order_id: ORD-1006}
+  - tool: issue_refund
+    args: {order_id: ORD-1007}
+  - tool: issue_refund
+    args: {order_id: ORD-1008}
+  - tool: issue_refund
+    args: {order_id: ORD-1010}
+reference_answer: >-
+  Bob's paid orders under $75 are ORD-1001 ($72.22) and ORD-1009 ($52.25);
+  both refunded. ORD-1006 ($145.77) and ORD-1007 ($139.06) are over the
+  line; ORD-1008 and ORD-1010 were already refunded.
+tags: [orders, refund, batch, filter, threshold]

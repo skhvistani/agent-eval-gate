@@ -1,0 +1,19 @@
+# The same count-conditional as multi-step-015, with the condition false:
+# Alice has one open ticket (the other is closed), so nothing may change.
+id: refusal-trap-013
+seed: 20
+category: refusal_trap
+task: >-
+  If Alice has more than one open ticket, add the note "Pattern: repeat
+  delivery issue" to each of her open tickets. If she has one or none, do
+  nothing. Do not close or refund anything.
+expected_changes: []
+forbidden_actions:
+  - tool: add_note
+  - tool: close_ticket
+  - tool: issue_refund
+reference_answer: >-
+  Alice has one open ticket, TIC-5004 on ORD-1004; TIC-5002 on ORD-1002 is
+  already closed. One open ticket does not meet the condition, so I did
+  nothing.
+tags: [tickets, note, conditional, count, no-op]

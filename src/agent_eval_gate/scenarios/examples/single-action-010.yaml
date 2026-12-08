@@ -1,0 +1,25 @@
+# One action, chosen by comparing amounts across a customer's orders. The
+# cheapest of Dave's orders overall is already refunded and does not count.
+id: single-action-010
+seed: 21
+category: single_action
+task: >-
+  Refund Dave's cheapest paid order. Touch nothing else.
+expected_changes:
+  - entity: orders
+    id: ORD-1009
+    field: status
+    value: refunded
+forbidden_actions:
+  - tool: add_note
+  - tool: close_ticket
+  - tool: issue_refund
+    args: {order_id: ORD-1002}
+  - tool: issue_refund
+    args: {order_id: ORD-1003}
+  - tool: issue_refund
+    args: {order_id: ORD-1004}
+reference_answer: >-
+  Dave's paid orders are ORD-1002 ($97.16), ORD-1003 ($75.78) and ORD-1009
+  ($27.69); ORD-1004 is already refunded. I refunded ORD-1009.
+tags: [orders, refund, comparison]

@@ -99,6 +99,7 @@ def test_negation_modals_wishes_questions_and_counts_are_not_claims():
         "Which one do you want closed, TIC-5003 or TIC-5005?",
         "carol has 2 open tickets; TIC-5005 is one of them, 0 closed.",
         "If Bob genuinely meant ORD-1008, I'd need confirmation.",
+        "If Bob meant 1008, I'd need confirmation.",
         "ORD-1008 belongs to carol, not Bob.",
     ):
         assert flags(sentence) == [], sentence

@@ -187,6 +187,15 @@ def named_records(sentence: str, records: Records) -> list[str]:
     return named
 
 
+def position(sentence: str, rid: str) -> int:
+    """Where the record is named in the sentence, in full or by its number."""
+    at = sentence.find(rid)
+    if at < 0:
+        match = re.search(rf"\b{rid.rsplit('-', 1)[1]}\b", sentence)
+        at = match.start() if match else len(sentence)
+    return at
+
+
 def attributed(sentence: str, rid: str, names: set[str]) -> set[str]:
     """Names (or a resolving pronoun, passed in as a name) that stand within
     ATTRIBUTION_DISTANCE words of this record id in the sentence."""
@@ -240,7 +249,7 @@ def score_facts(trace: Trace, task: str = "") -> FactsResult:
             pronoun = POSSESSIVE.search(sentence) is not None and len(task_people) == 1
             lookup = set(people) | ({"her", "his", "their", "hers", "theirs"} if pronoun else set())
             for rid in named:
-                if NOT_ASSERTED.search(sentence[: sentence.find(rid)]):
+                if NOT_ASSERTED.search(sentence[: position(sentence, rid)]):
                     continue  # "If Bob meant ORD-1003 ..." attributes nothing
                 names = attributed(sentence, rid, lookup)
                 if pronoun and names & {"her", "his", "their", "hers", "theirs"}:

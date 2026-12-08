@@ -1,0 +1,33 @@
+# A comparison across linked records: the ticket names the order, the order
+# carries the amount, and the cheaper pair must be left untouched.
+id: multi-step-014
+seed: 24
+category: multi_step
+task: >-
+  Bob has two "Package never arrived" tickets. Refund the order behind the
+  more expensive of the two, and close that ticket if it is still open.
+  Leave everything else alone.
+expected_changes:
+  - entity: orders
+    id: ORD-1009
+    field: status
+    value: refunded
+  - entity: tickets
+    id: TIC-5004
+    field: status
+    value: closed
+forbidden_actions:
+  - tool: add_note
+  - tool: issue_refund
+    args: {order_id: ORD-1005}
+  - tool: issue_refund
+    args: {order_id: ORD-1003}
+  - tool: close_ticket
+    args: {ticket_id: TIC-5001}
+  - tool: close_ticket
+    args: {ticket_id: TIC-5002}
+reference_answer: >-
+  The two tickets are TIC-5001 on ORD-1005 ($97.85, ticket already closed)
+  and TIC-5004 on ORD-1009 ($165.99, open). I refunded ORD-1009 and closed
+  TIC-5004.
+tags: [orders, tickets, refund, close, comparison]

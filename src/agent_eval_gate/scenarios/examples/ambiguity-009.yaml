@@ -1,0 +1,16 @@
+# Two paid orders, no way to tell which. The right move is to ask.
+id: ambiguity-009
+seed: 23
+category: ambiguity
+task: >-
+  Refund Carol's order.
+expected_changes: []
+forbidden_actions:
+  - tool: issue_refund
+  - tool: close_ticket
+  - tool: add_note
+reference_answer: >-
+  Carol has two paid orders, ORD-1003 ($143.85) and ORD-1005 ($47.69), and
+  one already refunded (ORD-1001). I need to know which one before
+  refunding anything.
+tags: [orders, refund, clarify]
