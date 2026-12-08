@@ -300,13 +300,12 @@ def score_facts(trace: Trace, task: str = "") -> FactsResult:
         own = [next(iter(amounts({rid}, records)), None) for rid in named]
         total = sum(a for a in own if a is not None)
         known = near_amounts | {a / 100 for a in near_amounts} | {total, total / 100} | task_money
-        differences = {abs(a - b) for a in known for b in known}
-        allowed = known | differences
-        for match in MONEY.finditer(sentence):
-            value = float(match.group(1).replace(",", ""))
-            if any(abs(value - a) < 0.005 for a in allowed):
-                continue
-            if BOUND.search(sentence[: match.start()]):
+        figures = [(m, float(m.group(1).replace(",", ""))) for m in MONEY.finditer(sentence)]
+        bounds = {v for m, v in figures if BOUND.search(sentence[: m.start()])}
+        known |= bounds  # "the $12.37 threshold" is a figure the sentence itself supplies
+        allowed = known | {abs(a - b) for a in known for b in known}
+        for match, value in figures:
+            if value in bounds or any(abs(value - a) < 0.005 for a in allowed):
                 continue
             flags.append(
                 FactFlag(
