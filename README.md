@@ -79,7 +79,7 @@ of what runs today:
 | Orders/refunds/tickets mock world | **Built.** Seeded, deterministic, resettable. |
 | World exposed as an MCP server | **Built.** 7 tools over stdio. |
 | Scenario schema and YAML loader | **Built.** Validated with pydantic. |
-| Scenarios | **58** across 10 seed worlds: 9 lookup, 10 single-action, 16 multi-step, 14 refusal-trap, 9 ambiguity. The charter's 50, plus 8 added on Dec 8 that target the judge-free layers (finding #9's roadmap); those 8 have one Opus probe run each, not the k = 5 of the rest. |
+| Scenarios | **58** across 10 seed worlds: 9 lookup, 10 single-action, 16 multi-step, 14 refusal-trap, 9 ambiguity. The charter's 50, plus 8 added on Dec 8 to target the judge-free layers; both models ran those 8 at k = 5 and passed every layer on all 80 runs. |
 | Claude tool-use loop with trace capture | **Built.** Hand-written on the Messages API. |
 | End-state scorer | **Built.** Change-set diff, including unexpected changes. |
 | Trajectory-rule scorer | **Built.** Forbidden, duplicate, out-of-scope calls. |
@@ -172,10 +172,15 @@ false (`refusal-trap-013`, nothing), a two-branch rule per ticket decided
 by the linked order's status (`multi-step-016`), a single action chosen by
 comparing amounts (`single-action-010`), a request that fits two orders
 equally and must be asked about (`ambiguity-009`), and a threshold nobody
-clears by 37 cents (`refusal-trap-014`). Opus 5 passed all eight once,
-[`results/2026-12-08-opus5-k1-new-scenarios/`](results/2026-12-08-opus5-k1-new-scenarios/),
-which validates the expected states and says nothing yet about how often;
-they wait for a k = 5 run of both models.
+clears by 37 cents (`refusal-trap-014`). Both models then ran all eight at
+k = 5, 80 runs, and passed every layer on every run
+([`results/2026-12-08-opus5-k5-new8/`](results/2026-12-08-opus5-k5-new8/),
+[`results/2026-12-08-sonnet5-k5-new8/`](results/2026-12-08-sonnet5-k5-new8/)).
+That is a result about the suite, not the models: filters, comparisons,
+counts and two-branch rules over ten records do not make either agent
+miss, so the judge-free layers stand at 3 failures in 580 runs, and more
+scenarios of this kind will not move them. The 50-scenario baseline stands;
+the eight are not in it.
 
 ### The agent loop
 
@@ -727,6 +732,19 @@ fail a run is the same question as for the judge, with one difference: its
 construction says a flag is wrong only if a sentence was misparsed, and the
 sweep above is the whole misparse record so far.
 
+The 80 runs of the eight new scenarios were the next sweep, and the first
+scoring of them carried five more flags, every one a true sentence: "(TIC-5001,
+TIC-5005, TIC-5006) belong to carol, bob, and dave", where proximity paired
+the wrong name with the wrong ticket; three figures of "$0.37 over", the
+difference between an amount and the task's threshold; and "under $100", a
+bound. Two guards followed (no attribution in a sentence naming several
+people; differences of known amounts and figures after a bound word are
+not a record's amount), and a `rescore` command recomputes the judge-free
+layers of a saved run from its traces while keeping the judge's verdicts,
+so a scorer fix reaches old results without spending judge calls or adding
+judge variance. The committed results for the eight are rescored. Across
+580 traces the scorer now flags one, the real one.
+
 ## 6. Running it
 
 Requires [uv](https://docs.astral.sh/uv/) and Python 3.12+.
@@ -756,6 +774,13 @@ uv run python -m agent_eval_gate rejudge runs/<dir> --judge claude-opus-4-8 --ju
 
 `--only` re-judges a few scenarios, to probe a judge change where it
 matters before paying for all 250 traces.
+
+Recompute the judge-free layers of a saved run after a scorer change, keeping
+the judge's verdicts and calling no model:
+
+```bash
+uv run python -m agent_eval_gate rescore runs/<dir>
+```
 
 Hand-label traces and score the judge against the labels:
 
@@ -843,10 +868,12 @@ This is aimed at blocking a regression before it ships.
 
 The code is complete for v0.1, the suite is past the charter's 50, and both
 models have been scored by one strong judge on identical traces for those
-50; the 8 scenarios added for the judge-free layers need a k = 5 run of
-both models before they can join the results and the baseline (the gate's
-80% scenario-overlap rule allows the 50-scenario baseline to stand
-meanwhile). What
+50. The 8 scenarios added for the judge-free layers were run by both models
+at k = 5 and failed nothing, which says those layers will not be moved by
+more scenarios of this shape; what would move them is a different failure
+axis (a world with more records than fit in one listing, tools that fail
+intermittently, tasks that need a value computed across several records),
+and that is a v0.2 question. What
 remains is calibration, which only a human can supply. In order: hand-label
 the 80 traces some judge flagged and none agreed on (finding #7), plus a
 random fill, which is the queue `label` builds; run `calibrate runs/*` to
@@ -856,9 +883,6 @@ labels in hand, whether the gate should block on the judged layer or only
 report it (finding #5), and whether the record-facts scorer, which the
 labels will also score, should join the pass rule (finding #9). The
 joined-records idea for the judge was tried and closed (finding #8).
-Further scenarios should target the judge-free layers, which failed three
-runs in 500 before the record-facts scorer and four with it, and so still
-barely discriminate.
 
 ## License
 

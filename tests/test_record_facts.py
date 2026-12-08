@@ -105,6 +105,18 @@ def test_negation_modals_wishes_questions_and_counts_are_not_claims():
         assert flags(sentence) == [], sentence
 
 
+def test_respective_lists_differences_and_bounds_are_not_claims():
+    for sentence in (
+        "The other open tickets (TIC-5003, TIC-5005) belong to bob and carol.",
+        "ORD-1008 ($43.66) is $56.34 under the $100 limit.",
+        "ORD-1009 at $12.00 is $0.37 under the threshold of $12.37.",
+        "ORD-1009 is already refunded and under $1,000.",
+    ):
+        assert flags(sentence) == [], sentence
+    # "$1,000" parses as one figure; "$100," at a clause break is $100.
+    assert flags("ORD-1008 is $43.66, so under $100, and TIC-5006 is closed.") == []
+
+
 def test_a_trace_without_snapshots_or_message_is_not_scored_against():
     trace = make_trace("TIC-5005 is closed.")
     trace.initial_state, trace.final_state = {}, {}

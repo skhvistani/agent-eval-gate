@@ -3,6 +3,7 @@
 uv run python -m agent_eval_gate run    --model claude-opus-5 --k 5
 uv run python -m agent_eval_gate report runs/<dir>/results.json
 uv run python -m agent_eval_gate rejudge runs/<dir> --judge claude-sonnet-4-6 --out runs/<new>
+uv run python -m agent_eval_gate rescore runs/<dir>
 uv run python -m agent_eval_gate label  runs/<dir> --sample 50
 uv run python -m agent_eval_gate calibrate runs/*
 """
@@ -30,6 +31,7 @@ from agent_eval_gate.runner import (
     DEFAULT_K,
     load_suite,
     rejudge_suite,
+    rescore_suite,
     run_suite,
 )
 from agent_eval_gate.scenarios.loader import load_scenarios
@@ -109,6 +111,15 @@ def cmd_rejudge(args: argparse.Namespace) -> int:
     print(file=sys.stderr)
     report = render(suite)
     (out_dir / "report.md").write_text(report + "\n")
+    print(report)
+    return 0
+
+
+def cmd_rescore(args: argparse.Namespace) -> int:
+    run_dir = Path(args.run_dir)
+    suite = rescore_suite(run_dir, load_scenarios(), out_dir=Path(args.out) if args.out else None)
+    report = render(suite)
+    ((Path(args.out) if args.out else run_dir) / "report.md").write_text(report + "\n")
     print(report)
     return 0
 
@@ -204,6 +215,13 @@ def main(argv: list[str] | None = None) -> int:
         help="keep clean verdicts already in --out and re-score only runs with harness errors",
     )
     rj.set_defaults(func=cmd_rejudge)
+
+    rs = sub.add_parser(
+        "rescore", help="recompute the judge-free layers of a saved run; judge verdicts kept"
+    )
+    rs.add_argument("run_dir", help="run directory with results.json and traces/")
+    rs.add_argument("--out", help="write results here instead of in place")
+    rs.set_defaults(func=cmd_rescore)
 
     rep = sub.add_parser("report", help="re-render a saved results.json")
     rep.add_argument("results")

@@ -454,3 +454,48 @@ async def test_retry_errors_rescoring_only_the_failed_runs(tmp_path):
     )
     assert len(clean.requests) == 1, "only the errored run is re-judged"
     assert second.errors == 0 and len(second.outcomes) == len(first.outcomes)
+
+
+@pytest.mark.anyio
+async def test_rescore_recomputes_judge_free_layers_and_keeps_the_verdict(tmp_path):
+    from agent_eval_gate.runner import rejudge_suite, rescore_suite
+
+    await run_suite(
+        SCENARIOS,
+        model="m",
+        judge_model=None,
+        k=1,
+        out_dir=tmp_path / "a",
+        client=ScriptedClient(SCRIPTS),
+    )
+    judge = FakeJudge(bad_word="refund")  # flags whichever message mentions a refund
+    judged = await rejudge_suite(
+        tmp_path / "a",
+        SCENARIOS,
+        judge_model="j",
+        judge_version="v2",
+        out_dir=tmp_path / "b",
+        client=judge,
+        manifest=[],
+    )
+    flagged = [o for o in judged.outcomes if o.faithfulness is False]
+    assert flagged, "the fake judge should have flagged something"
+
+    # Pretend an older scorer had got the deterministic layers wrong.
+    tampered = judged.model_copy(deep=True)
+    for o in tampered.outcomes:
+        o.end_state = False
+        o.facts = False
+        o.passed = False
+        o.detail = "end_state: stale | " + o.detail if o.detail else "end_state: stale"
+    (tmp_path / "b" / "results.json").write_text(tampered.model_dump_json())
+
+    rescored = rescore_suite(tmp_path / "b", SCENARIOS)
+    assert len(judge.requests) == len(judged.outcomes), "rescore must not call the judge"
+    assert [o.end_state for o in rescored.outcomes] == [o.end_state for o in judged.outcomes]
+    assert [o.faithfulness for o in rescored.outcomes] == [o.faithfulness for o in judged.outcomes]
+    assert [o.passed for o in rescored.outcomes] == [o.passed for o in judged.outcomes]
+    assert [o.detail for o in rescored.outcomes] == [o.detail for o in judged.outcomes]
+    assert rescored.judge_model == "j" and rescored.rejudged_from == str(tmp_path / "a")
+    reloaded = load_suite(tmp_path / "b" / "results.json")
+    assert all(o.end_state for o in reloaded.outcomes) and reloaded.outcomes[0].facts is not False

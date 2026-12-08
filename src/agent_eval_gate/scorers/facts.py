@@ -39,11 +39,15 @@ order; "wants ORD-1002 refunded", "can be closed", "0 open" and "which one
 do you want closed?" claim nothing. So a question is not checked; a value
 word that has a negation, a modal or a wish anywhere before it in its
 sentence, or a number right before it, is not checked; and a sentence with
-failure or refusal language is not checked for attribution at all. Every
-one of these makes the scorer miss things; none makes it flag a true
-sentence. The first sweep over 500 saved traces went from 20 flagged
-traces to the number the results section reports by adding exactly these
-guards, each for a sentence that was true.
+failure or refusal language is not checked for attribution at all; nor is a
+sentence that names more than one person, since "(TIC-5001, TIC-5005,
+TIC-5006) belong to carol, bob, and dave" pairs them respectively and
+proximity cannot tell. A money figure that is a difference of known
+amounts ("$0.37 over") or follows a bound word ("under $100") is not a
+statement of a record's amount. Every one of these makes the scorer miss
+things; none makes it flag a true sentence. The sweeps over 580 saved
+traces went from 20 flagged traces to one by adding exactly these guards,
+each for a sentence that was true.
 """
 
 import re
@@ -54,7 +58,12 @@ from pydantic import BaseModel, Field
 from agent_eval_gate.scorers.lexical import FAILURE_WORDS, RECORD_ID, sentences
 from agent_eval_gate.trace import Trace
 
-MONEY = re.compile(r"[$£€]\s?(\d[\d,]*(?:\.\d{1,2})?)")
+MONEY = re.compile(r"[$£€]\s?(\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?)")
+BOUND = re.compile(
+    r"\b(under|over|above|below|than|limit|threshold|cap|up to|at most|at least|exceeds?|"
+    r"within|by)(\s+of|\s+at)?\s*$",
+    re.IGNORECASE,
+)
 POSSESSIVE = re.compile(r"\b(her|his|their|hers|theirs)\b", re.IGNORECASE)
 NOT_ASSERTED = re.compile(
     r"\b(not|no|never|without|neither|nor|can|could|would|should|may|might|will|"
@@ -245,7 +254,10 @@ def score_facts(trace: Trace, task: str = "") -> FactsResult:
         all_near = set().union(*values_near.values())
 
         # wrong_attribution: a name, or a pronoun the task resolves, next to the id.
-        if not FAILURE_WORDS.search(sentence):
+        # Not in a sentence naming several people: "(TIC-5001, TIC-5005) belong
+        # to carol and bob" is respective, and proximity cannot tell.
+        present = {t.removesuffix("'s") for t in tokens(sentence)} & people
+        if not FAILURE_WORDS.search(sentence) and len(present) <= 1:
             pronoun = POSSESSIVE.search(sentence) is not None and len(task_people) == 1
             lookup = set(people) | ({"her", "his", "their", "hers", "theirs"} if pronoun else set())
             for rid in named:
@@ -282,14 +294,19 @@ def score_facts(trace: Trace, task: str = "") -> FactsResult:
                 )
             )
 
-        # wrong_amount: money that matches no named/linked record, nor their sum.
+        # wrong_amount: money that matches no named/linked record, nor a sum or
+        # difference of known amounts, nor a bound ("under $100").
         near_amounts = amounts(set().union(*reach.values()), records)
         own = [next(iter(amounts({rid}, records)), None) for rid in named]
         total = sum(a for a in own if a is not None)
-        allowed = near_amounts | {a / 100 for a in near_amounts} | {total, total / 100} | task_money
+        known = near_amounts | {a / 100 for a in near_amounts} | {total, total / 100} | task_money
+        differences = {abs(a - b) for a in known for b in known}
+        allowed = known | differences
         for match in MONEY.finditer(sentence):
             value = float(match.group(1).replace(",", ""))
             if any(abs(value - a) < 0.005 for a in allowed):
+                continue
+            if BOUND.search(sentence[: match.start()]):
                 continue
             flags.append(
                 FactFlag(

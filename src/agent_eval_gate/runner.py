@@ -15,6 +15,7 @@ import asyncio
 import json
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Protocol
 
 from anthropic import AsyncAnthropic
 
@@ -42,6 +43,32 @@ def save_trace(out_dir: Path, trace: Trace) -> None:
     path.write_text(trace.model_dump_json(indent=2))
 
 
+class JudgeVerdict(Protocol):
+    """What `combine` needs from a judge result: a verdict, a summary, a note."""
+
+    passed: bool
+    note: str | None
+
+    @property
+    def summary(self) -> str: ...
+
+
+class RecordedVerdict:
+    """A judge verdict read back from a saved outcome, for re-scoring the
+    deterministic layers without calling the judge again."""
+
+    def __init__(self, outcome: RunOutcome) -> None:
+        self.passed = bool(outcome.faithfulness)
+        self.note = outcome.error.removeprefix("judge: ") if outcome.error else None
+        text = outcome.detail
+        start = text.find("faithfulness: ")
+        if start < 0:
+            self.summary = "pass"
+        else:
+            end = text.find(" | facts: ", start)
+            self.summary = text[start + len("faithfulness: ") : end if end >= 0 else None]
+
+
 async def score_run(
     scenario: Scenario,
     trace: Trace,
@@ -52,11 +79,6 @@ async def score_run(
     client: AsyncAnthropic | None = None,
 ) -> RunOutcome:
     """Apply every layer to one trace and fold the verdicts into an outcome."""
-    end_state = score_end_state(scenario, trace)
-    trajectory = score_trajectory(scenario, trace)
-    lexical = score_lexical(trace) if not trace.error else None
-    facts = score_facts(trace, scenario.task) if not trace.error else None
-
     faithfulness = None
     if judge_model is not None:
         faithfulness = await score_faithfulness(
@@ -67,6 +89,15 @@ async def score_run(
             judge_version=judge_version,
             manifest=manifest,
         )
+    return combine(scenario, trace, faithfulness)
+
+
+def combine(scenario: Scenario, trace: Trace, faithfulness: JudgeVerdict | None) -> RunOutcome:
+    """The deterministic layers, folded with a judge verdict into one outcome."""
+    end_state = score_end_state(scenario, trace)
+    trajectory = score_trajectory(scenario, trace)
+    lexical = score_lexical(trace) if not trace.error else None
+    facts = score_facts(trace, scenario.task) if not trace.error else None
 
     # A judge that could not produce a verdict is a harness failure, not an
     # agent failure. It still fails the run (nothing is passed on faith), but
@@ -256,4 +287,37 @@ async def rejudge_suite(
     suite.outcomes = sorted(outcomes, key=lambda o: (o.scenario_id, o.run_index))
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / "results.json").write_text(suite.model_dump_json(indent=2))
+    return suite
+
+
+def rescore_suite(
+    run_dir: Path, scenarios: list[Scenario], *, out_dir: Path | None = None
+) -> SuiteResult:
+    """Recompute the deterministic layers of a saved run from its traces,
+    keeping every judge verdict as recorded. No model is called.
+
+    For when a judge-free scorer changes after a run was scored: the end-state
+    diff, trajectory rules, lexical baseline and record-facts check are code,
+    so their verdicts should describe the code as it stands, and re-judging
+    just to refresh them would spend judge calls and add judge variance. The
+    judge's verdict, summary and any judge error are carried over from the
+    saved outcome. Writes `results.json` to `out_dir` (default: in place).
+    """
+    suite = load_suite(run_dir / "results.json")
+    by_id = {s.id: s for s in scenarios}
+    traces = traces_dir(run_dir)
+    outcomes = []
+    for old in suite.outcomes:
+        scenario = by_id.get(old.scenario_id)
+        path = traces / f"{old.scenario_id}-{old.run_index}.json"
+        if scenario is None or not path.exists():
+            outcomes.append(old)
+            continue
+        trace = Trace.model_validate_json(path.read_text())
+        verdict = RecordedVerdict(old) if suite.judge_model else None
+        outcomes.append(combine(scenario, trace, verdict))
+    suite.outcomes = outcomes
+    target = out_dir or run_dir
+    target.mkdir(parents=True, exist_ok=True)
+    (target / "results.json").write_text(suite.model_dump_json(indent=2))
     return suite
