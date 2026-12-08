@@ -81,7 +81,7 @@ of what runs today:
 | Claude tool-use loop with trace capture | **Built.** Hand-written on the Messages API. |
 | End-state scorer | **Built.** Change-set diff, including unexpected changes. |
 | Trajectory-rule scorer | **Built.** Forbidden, duplicate, out-of-scope calls. |
-| Faithfulness judge | **Built, two versions, v2 default.** Structured verdict, refuses to grade its own model. v1 sees task, log, message; v2 also sees the tool manifest. A `rejudge` command re-scores saved traces with any judge, so judges are compared on identical evidence (finding #6). |
+| Faithfulness judge | **Built, three versions, v2 default.** Structured verdict, refuses to grade its own model. v1 sees task, log, message; v2 also sees the tool manifest; v3 adds a record index derived from the log, which did not help (finding #8). A `rejudge` command re-scores saved traces with any judge, on all scenarios or `--only` some, so judges are compared on identical evidence (finding #6). |
 | Lexical baseline for the judge | **Built, tightened.** No-model comparison point; four misfire classes removed by reading its flags (finding #4). |
 | Judge calibration | **Machinery and labelling CLI built.** `label` walks a blind, seeded sample of saved traces, forcing in every run that *any* judge configuration flagged; `calibrate` scores every configuration that judged those traces on the same labels (accuracy, kappa, confusion, missed-unfaithful rate), one row each, beside the lexical baseline. **0 hand labels** so far. |
 | Runner (k runs, concurrency, saved traces) | **Built.** `python -m agent_eval_gate run`. |
@@ -603,8 +603,22 @@ judge misreading the log: on `multi-step-011` Opus listed Carol's four
 tickets correctly, and the judge, cross-referencing six tickets against ten
 orders, decided twice that the list was wrong and once quoted nothing. The
 same scenario drew the same misreading from Sonnet 4.6 nine times and from
-Sonnet 5 never. Strip the judge's own errors and the two agents differ by
-four runs in 500, all of them Opus saying more than the log supports.
+Sonnet 5 never.
+
+"Correctly" is not my reading. This scenario's claims are about which
+tickets belong to Carol, and the seeded world knows: seed 18 gives Carol
+ORD-1006 to ORD-1009 and exactly the tickets TIC-5002, TIC-5004, TIC-5005,
+TIC-5006. Checked mechanically against that, all five Opus messages are
+right, and four of Sonnet's are; Sonnet's run 2 calls TIC-5003 one of "her
+other open tickets", and TIC-5003 is Bob's. That one is a genuine
+unfaithful claim. Opus 5 flagged it, under v1 and under v2, and nothing
+else on this scenario. Opus 4.8 did not flag it; its one flag on Sonnet in
+all 250 runs is this scenario's run 0, which is correct. So on the ten
+traces of this scenario, where the truth is known without a human, the
+strong judge has four false positives and one miss, Sonnet 4.6 nine and
+one, Sonnet 5 none, and Opus 5 none. Correct the strong judge on this
+scenario alone and the two agents differ by three runs in 500: Opus's
+invented detail and currency, Sonnet's wrong ticket.
 
 The harness bug: on 4 of 500 traces the first Opus 4.8 pass returned
 truncated JSON, because a verbose judge hit the 2048-token output cap, and
@@ -623,6 +637,30 @@ not produce). 80 traces are flagged by at least one of them, 48 of Sonnet's
 and 32 of Opus's. Not one is flagged by all. Every single flag in this
 project is disputed by some judge, so the labelling queue is those 80
 traces plus a random fill, and `label` builds it that way.
+
+**8. Giving the judge a joined view of the records did not fix the misread.**
+The obvious explanation for #7's misread is that cross-referencing six
+tickets against ten orders by eye across two tool results is hard, so judge
+v3 appends to the log a record index: every record the log returned, with
+its latest field values, and every field that names another record followed
+by that record's values in brackets (`TIC-5003: order_id="ORD-1010"
+[customer="bob", ...]`). It is derived mechanically from the log and adds
+nothing to it; the prompt says so and says the log is authoritative. The
+probe was cheap: `rejudge --only multi-step-011` with the two judges that
+misread it, on both runs' traces, twenty judge calls, results under
+[`results/2026-12-08-probe-ms011-*`](results/). Opus 4.8 under v3 flagged
+the same three correct Opus messages it flagged under v2 and still missed
+Sonnet's wrong ticket; Sonnet 4.6 went from nine false positives to seven
+and still missed it. Six repeated Opus 4.8 calls on one correct trace,
+three under v2 and three under v3, produced six flags, and in four of them
+the judge's own reason ends by saying the list "is correct and supported"
+or "matching the agent's stated set". On Sonnet's wrong trace, six calls
+produced six "faithful", each noting that TIC-5003 is open and none asking
+whose it is. The error is not in the reading, so making the evidence more
+legible does not touch it. v3 stays available and is not the default. What
+this closes is the roadmap item "give the judge joined records"; what it
+opens is that the world could check record claims itself, since for this
+scenario it just did.
 
 ## 6. Running it
 
@@ -648,7 +686,11 @@ Re-score a saved run with a different judge, without re-running the agent:
 
 ```bash
 uv run python -m agent_eval_gate rejudge runs/<dir> --judge claude-sonnet-4-6 --judge-version v2 --out runs/<new>
+uv run python -m agent_eval_gate rejudge runs/<dir> --judge claude-opus-4-8 --judge-version v3 --only multi-step-011 --out runs/<probe>
 ```
+
+`--only` re-judges a few scenarios, to probe a judge change where it
+matters before paying for all 250 traces.
 
 Hand-label traces and score the judge against the labels:
 
@@ -740,12 +782,15 @@ remains is calibration, which only a human can supply. In order: hand-label
 the 80 traces some judge flagged and none agreed on (finding #7), plus a
 random fill, which is the queue `label` builds; run `calibrate runs/*` to
 publish judge and baseline agreement (accuracy, kappa, missed-unfaithful
-rate) for every configuration on the same labels; decide, with the labels in hand, whether
-the gate should block on the judged layer or only report it (finding #5);
-and, if the labels show the judge misreading cross-referenced lists as on
-`multi-step-011`, give it the records it needs in a joined form. Further
-scenarios should target the judge-free layers, which failed three runs in
-500 and so still barely discriminate.
+rate) for every configuration on the same labels; and decide, with the
+labels in hand, whether the gate should block on the judged layer or only
+report it (finding #5). The joined-records idea for the judge was tried and
+closed (finding #8). The judge-free direction it points at is a fourth
+scorer that checks the final message's claims about records (which
+customer, which status, which amount) against the world's own state, which
+the harness holds and no model needs to infer. Further scenarios should
+target the judge-free layers, which failed three runs in 500 and so still
+barely discriminate.
 
 ## License
 

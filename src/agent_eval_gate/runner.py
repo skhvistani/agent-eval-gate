@@ -172,8 +172,12 @@ async def rejudge_suite(
     manifest: list[dict] | None = None,
     on_outcome=None,
     retry_errors: bool = False,
+    only: set[str] | None = None,
 ) -> SuiteResult:
     """Re-score a saved run with a different judge, spending nothing on the agent.
+
+    `only` restricts the re-judging to those scenario ids: a cheap probe of
+    a judge change on the traces where it matters before paying for all.
 
     With `retry_errors`, an existing results.json in `out_dir` is reused for
     every run it scored cleanly, and only runs it recorded a harness error
@@ -192,6 +196,8 @@ async def rejudge_suite(
     source = load_suite(run_dir / "results.json")
     by_id = {s.id: s for s in scenarios}
     traces = sorted(traces_dir(run_dir).glob("*.json"))
+    if only is not None:
+        traces = [p for p in traces if Trace.model_validate_json(p.read_text()).scenario_id in only]
     if manifest is None and any(
         not Trace.model_validate_json(p.read_text()).tool_manifest for p in traces
     ):
@@ -218,7 +224,7 @@ async def rejudge_suite(
         rejudged_from=str(run_dir),
         k=source.k,
         started_at=datetime.now(UTC),
-        scenario_count=source.scenario_count,
+        scenario_count=len(only) if only is not None else source.scenario_count,
     )
 
     async def one(path: Path) -> RunOutcome | None:

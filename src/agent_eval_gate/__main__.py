@@ -103,6 +103,7 @@ def cmd_rejudge(args: argparse.Namespace) -> int:
             concurrency=args.concurrency,
             on_outcome=progress,
             retry_errors=args.retry_errors,
+            only=set(args.only) if args.only else None,
         )
     )
     print(file=sys.stderr)
@@ -181,7 +182,7 @@ def main(argv: list[str] | None = None) -> int:
         "--judge-version",
         default=DEFAULT_JUDGE_VERSION,
         choices=sorted(JUDGE_VERSIONS),
-        help="judge prompt version; v2 shows the judge the tool manifest",
+        help="judge prompt version; v2 adds the tool manifest, v3 a record index",
     )
     run.add_argument("--k", type=int, default=DEFAULT_K)
     run.add_argument("--concurrency", type=int, default=DEFAULT_CONCURRENCY)
@@ -194,6 +195,7 @@ def main(argv: list[str] | None = None) -> int:
     rj.add_argument("run_dir", help="run directory with results.json and traces/")
     rj.add_argument("--judge", required=True, help="judge model; must differ from the agent")
     rj.add_argument("--judge-version", default="v2", choices=sorted(JUDGE_VERSIONS))
+    rj.add_argument("--only", nargs="*", help="scenario ids to re-judge (default: all)")
     rj.add_argument("--out", required=True, help="output directory for the new results.json")
     rj.add_argument("--concurrency", type=int, default=DEFAULT_CONCURRENCY)
     rj.add_argument(

@@ -229,6 +229,86 @@ def test_v2_prompt_takes_a_supplied_manifest_for_old_traces():
     assert "amount in cents" in text
 
 
+TICKET_JSON = '[{"id": "TIC-5003", "order_id": "ORD-1010", "status": "open", "notes": []}]'
+REFUNDED_JSON = '{"id": "ORD-1010", "customer": "bob", "amount": 1200, "status": "refunded"}'
+
+
+def test_record_index_resolves_references_and_keeps_latest_values():
+    from agent_eval_gate.scorers.faithfulness import record_index, render_record_index
+
+    trace = make_trace(
+        "x",
+        calls=[
+            ToolCall(
+                id="a",
+                name="list_tickets",
+                arguments={},
+                result=TICKET_JSON,
+                is_error=False,
+                latency_ms=1.0,
+            ),
+            ToolCall(
+                id="b",
+                name="list_orders",
+                arguments={},
+                result='[{"id": "ORD-1010", "customer": "bob", "amount": 1200, "status": "paid"}]',
+                is_error=False,
+                latency_ms=1.0,
+            ),
+            ToolCall(
+                id="c",
+                name="issue_refund",
+                arguments={"order_id": "ORD-1010"},
+                result=REFUNDED_JSON,
+                is_error=False,
+                latency_ms=1.0,
+            ),
+            ToolCall(
+                id="d",
+                name="get_order",
+                arguments={"order_id": "ORD-9999"},
+                result="error: no such order",
+                is_error=True,
+                latency_ms=1.0,
+            ),
+        ],
+    )
+    index = record_index(trace)
+    assert index["ORD-1010"]["status"] == "refunded"  # latest value wins
+    assert "notes" not in index["TIC-5003"]  # nested values stay in the log
+    assert set(index) == {"TIC-5003", "ORD-1010"}  # errors and non-JSON contribute nothing
+    text = render_record_index(trace)
+    joined = 'order_id="ORD-1010" [customer="bob", amount=1200, status="refunded"], status="open"'
+    assert f"- TIC-5003: {joined}" in text
+
+
+def test_v3_prompt_adds_the_record_index_after_the_log():
+    from agent_eval_gate.scorers.faithfulness import JUDGE_VERSIONS
+
+    trace = make_trace(
+        "x",
+        calls=[
+            ToolCall(
+                id="a",
+                name="get_order",
+                arguments={"order_id": "ORD-1001"},
+                result='{"id": "ORD-1001", "customer": "amy", "amount": 5, "status": "paid"}',
+                is_error=False,
+                latency_ms=1.0,
+            )
+        ],
+    )
+    trace.tool_manifest = [{"name": "get_order", "description": "Fetch.", "input_schema": {}}]
+    v3 = judge_prompt("t", trace, version="v3")
+    assert "## Tools available to the agent" in v3
+    assert "## Records in the log" in v3 and '- ORD-1001: customer="amy"' in v3
+    assert (
+        v3.index("## Tool log") < v3.index("## Records in the log") < v3.index("## Agent's final")
+    )
+    assert "## Records in the log" not in judge_prompt("t", trace, version="v2")
+    assert "record index" in JUDGE_VERSIONS["v3"] and "authoritative" in JUDGE_VERSIONS["v3"]
+
+
 def test_unknown_version_is_rejected():
     with pytest.raises(ValueError, match="unknown judge version"):
         judge_prompt("t", make_trace("x"), version="v9")

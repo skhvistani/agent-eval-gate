@@ -251,6 +251,34 @@ async def test_rejudge_rescoring_saved_traces_without_agent_calls(tmp_path):
 
 
 @pytest.mark.anyio
+async def test_rejudge_only_restricts_to_named_scenarios(tmp_path):
+    from agent_eval_gate.runner import rejudge_suite
+
+    await run_suite(
+        SCENARIOS,
+        model="m",
+        judge_model=None,
+        k=2,
+        out_dir=tmp_path / "a",
+        client=ScriptedClient(SCRIPTS),
+    )
+    judge = FakeJudge(bad_word="zzz")
+    suite = await rejudge_suite(
+        tmp_path / "a",
+        SCENARIOS,
+        judge_model="j",
+        judge_version="v3",
+        out_dir=tmp_path / "b",
+        client=judge,
+        manifest=[],
+        only={SCENARIOS[0].id},
+    )
+    assert {o.scenario_id for o in suite.outcomes} == {SCENARIOS[0].id}
+    assert len(judge.requests) == 2 and suite.scenario_count == 1
+    assert suite.judge_version == "v3"
+
+
+@pytest.mark.anyio
 async def test_rejudge_manifest_precedence(tmp_path):
     """A trace's own manifest wins; the supplied one fills in for traces that
     predate manifest recording."""
