@@ -44,6 +44,7 @@ from agent_eval_gate.results import RunOutcome, SuiteResult
 from agent_eval_gate.runner import load_suite, traces_dir
 from agent_eval_gate.scenarios.loader import load_scenarios
 from agent_eval_gate.scorers.calibration import Agreement, HumanLabel, agreement, load_labels
+from agent_eval_gate.scorers.facts import score_facts
 from agent_eval_gate.scorers.faithfulness import render_tool_log
 from agent_eval_gate.scorers.lexical import score_lexical
 from agent_eval_gate.trace import Trace
@@ -214,6 +215,7 @@ class Disagreement(BaseModel):
     trace_id: str
     judges: dict[str, bool | None] = Field(description="Verdict per judge configuration.")
     lexical: bool | None
+    facts: bool | None = None
     human: bool
     note: str
 
@@ -227,6 +229,7 @@ class CalibrationReport(BaseModel):
     labelled: int
     judges: list[ScorerAgreement] = Field(default=[])
     lexical: Agreement
+    facts: Agreement | None = None
     disagreements: list[Disagreement] = Field(default=[])
 
     def render(self) -> str:
@@ -239,6 +242,8 @@ class CalibrationReport(BaseModel):
         ]
         rows = [(f"judge `{j.name}`", j.agreement) for j in self.judges]
         rows.append(("lexical baseline", self.lexical))
+        if self.facts is not None:
+            rows.append(("record facts", self.facts))
         for name, a in rows:
             lines.append(
                 f"| {name} | {a.n} | {a.accuracy:.2f} | {a.kappa:.2f} | "
@@ -251,13 +256,13 @@ class CalibrationReport(BaseModel):
                 "",
                 "Traces where at least one scorer disagrees with the label:",
                 "",
-                "| Trace | " + " | ".join(names) + " | lexical | human | note |",
-                "|---|" + "---|" * (len(names) + 3),
+                "| Trace | " + " | ".join(names) + " | lexical | facts | human | note |",
+                "|---|" + "---|" * (len(names) + 4),
             ]
             for d in self.disagreements:
                 verdicts = " | ".join(_mark(d.judges.get(n)) for n in names)
                 lines.append(
-                    f"| {d.trace_id} | {verdicts} | {_mark(d.lexical)} | "
+                    f"| {d.trace_id} | {verdicts} | {_mark(d.lexical)} | {_mark(d.facts)} | "
                     f"{_mark(d.human)} | {d.note} |"
                 )
         return "\n".join(lines)
@@ -284,8 +289,10 @@ def calibrate(run_dirs: list[Path]) -> CalibrationReport:
     """
     judges: dict[str, dict[str, bool]] = {}
     lexical: dict[str, bool] = {}
+    facts: dict[str, bool] = {}
     human: dict[str, bool] = {}
     notes: dict[str, str] = {}
+    tasks = {s.id: s.task for s in load_scenarios()}
 
     for run_dir in run_dirs:
         path = labels_path(run_dir)
@@ -310,9 +317,10 @@ def calibrate(run_dirs: list[Path]) -> CalibrationReport:
                 trace = Trace.model_validate_json(trace_path.read_text())
                 if trace.final_message is not None and not trace.error:
                     lexical[key] = score_lexical(trace).faithful
+                    facts[key] = score_facts(trace, tasks.get(trace.scenario_id, "")).faithful
 
     def disagrees(key: str) -> bool:
-        scorers = [v.get(key) for v in judges.values()] + [lexical.get(key)]
+        scorers = [v.get(key) for v in judges.values()] + [lexical.get(key), facts.get(key)]
         return any(v is not None and v != human[key] for v in scorers)
 
     disagreements = [
@@ -320,6 +328,7 @@ def calibrate(run_dirs: list[Path]) -> CalibrationReport:
             trace_id=key,
             judges={name: v.get(key) for name, v in judges.items()},
             lexical=lexical.get(key),
+            facts=facts.get(key),
             human=human[key],
             note=notes[key],
         )
@@ -333,5 +342,6 @@ def calibrate(run_dirs: list[Path]) -> CalibrationReport:
             for name, v in sorted(judges.items())
         ],
         lexical=agreement(lexical, human),
+        facts=agreement(facts, human),
         disagreements=disagreements,
     )

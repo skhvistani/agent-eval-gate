@@ -1,0 +1,294 @@
+"""Record facts: does the message say something about a record that the world
+says is false?
+
+The faithfulness judge compares the message to the tool log and is a model.
+The lexical baseline looks for the shape of a claim and is a heuristic.
+This scorer is neither. The harness holds the world: the trace carries a
+snapshot of every record before and after the run. Any statement in the
+message about a record (its customer, its status, its amount) can be
+checked against those snapshots directly. A claim the world contradicts is
+necessarily unsupported by the log, because the log came from the world.
+So this is a *sound* detector of a subset of unfaithfulness: it cannot
+flag a true statement, except where its sentence parsing misfires, and it
+does not try to flag anything it cannot check.
+
+It reads only the trace, so it can be run over saved traces at no cost,
+and it knows nothing about this world in particular. Records are whatever
+the snapshot holds under an id; a field whose value is another record's id
+is a link (a ticket's `order_id`), and a record's facts include those of the
+record it links to, one hop, so "Carol's ticket TIC-5006" is checked through
+the ticket's order. Three checks, each on one sentence at a time, each only
+for the records that sentence names:
+
+  wrong_attribution  A person's name, or a possessive pronoun the task
+                     resolves (the task names exactly one person), stands
+                     within a few words of a record id, and the record is
+                     not that person's. People are the values of any field
+                     whose values get written capitalised mid-sentence
+                     ("Carol"); statuses are not written that way.
+  wrong_value        The sentence uses a word that is a value some record
+                     in the world has (open, closed, paid, refunded), and no
+                     record the sentence names, or links to, ever had it.
+  wrong_amount       The sentence states a money amount, and it is not the
+                     amount of any named or linked record, in the unit the
+                     world uses or in hundredths of it, nor their sum, nor a
+                     figure the task itself mentions.
+
+Assertion is the hard part. "ORD-1008 was not refunded" is true of a paid
+order; "wants ORD-1002 refunded", "can be closed", "0 open" and "which one
+do you want closed?" claim nothing. So a question is not checked; a value
+word that has a negation, a modal or a wish anywhere before it in its
+sentence, or a number right before it, is not checked; and a sentence with
+failure or refusal language is not checked for attribution at all. Every
+one of these makes the scorer miss things; none makes it flag a true
+sentence. The first sweep over 500 saved traces went from 20 flagged
+traces to the number the results section reports by adding exactly these
+guards, each for a sentence that was true.
+"""
+
+import re
+from typing import Any
+
+from pydantic import BaseModel, Field
+
+from agent_eval_gate.scorers.lexical import FAILURE_WORDS, RECORD_ID, sentences
+from agent_eval_gate.trace import Trace
+
+MONEY = re.compile(r"[$£€]\s?(\d[\d,]*(?:\.\d{1,2})?)")
+POSSESSIVE = re.compile(r"\b(her|his|their|hers|theirs)\b", re.IGNORECASE)
+NOT_ASSERTED = re.compile(
+    r"\b(not|no|never|without|neither|nor|can|could|would|should|may|might|will|"
+    r"want|wants|wanted|like|if|whether|be)\b|n't\b",
+    re.IGNORECASE,
+)
+WORD = re.compile(r"[A-Za-z][A-Za-z'-]*")
+BARE_NUMBER = re.compile(r"(?<![A-Z-])\b(\d{3,})\b")
+ATTRIBUTION_DISTANCE = 3  # words between a name and a record id, ids not counted
+
+
+class FactFlag(BaseModel):
+    check: str
+    detail: str
+    sentence: str = Field(default="", description="The sentence the claim was read from.")
+
+
+class FactsResult(BaseModel):
+    faithful: bool
+    flags: list[FactFlag] = Field(default=[])
+    checked: int = Field(default=0, description="Sentences that named at least one record.")
+
+    @property
+    def summary(self) -> str:
+        if self.faithful:
+            return "pass"
+        return " | ".join(f"{f.check}: {f.detail}" for f in self.flags)
+
+
+Records = dict[str, list[dict[str, Any]]]  # id -> the record's snapshots, oldest first
+
+
+def records_of(trace: Trace) -> Records:
+    """Every record in either snapshot, keyed by id, with each state it was seen in."""
+    found: Records = {}
+    for snapshot in (trace.initial_state, trace.final_state):
+        for table in snapshot.values():
+            if not isinstance(table, dict):
+                continue
+            for rid, record in table.items():
+                if isinstance(record, dict) and RECORD_ID.fullmatch(str(rid)):
+                    found.setdefault(rid, []).append(record)
+    return found
+
+
+def linked(rid: str, records: Records) -> set[str]:
+    """Records one hop from this one: those it points at (a field holding
+    another record's id) and those that point at it."""
+    out = set()
+    for state in records.get(rid, []):
+        for value in state.values():
+            if isinstance(value, str) and value in records and value != rid:
+                out.add(value)
+    for other, states in records.items():
+        if other != rid and any(rid in state.values() for state in states):
+            out.add(other)
+    return out
+
+
+def field_values(records: Records, ids: set[str] | None = None) -> dict[str, set[str]]:
+    """Single-word string values by field, lowercased, over the given records
+    (all of them by default). Ids are not values."""
+    out: dict[str, set[str]] = {}
+    for rid in ids if ids is not None else records:
+        for state in records.get(rid, []):
+            for field, value in state.items():
+                if (
+                    isinstance(value, str)
+                    and WORD.fullmatch(value)
+                    and not RECORD_ID.fullmatch(value)
+                ):
+                    out.setdefault(field, set()).add(value.lower())
+    return out
+
+
+def amounts(ids: set[str], records: Records) -> set[float]:
+    out = set()
+    for rid in ids:
+        for state in records.get(rid, []):
+            for value in state.values():
+                if isinstance(value, (int, float)) and not isinstance(value, bool):
+                    out.add(float(value))
+    return out
+
+
+ACTS = re.compile(
+    r"^(has|have|had|says|said|asked|asks|wants|wanted|is|requested|requests|reports|"
+    r"reported|claims|claimed|called|emailed|wrote|writes|needs|needed)$",
+    re.IGNORECASE,
+)
+
+
+def person_fields(records: Records, *texts: str) -> set[str]:
+    """Fields whose values are written as names in the task or the message: a
+    value appears capitalised mid-sentence ("for Carol"), as a possessive
+    ("Bob's"), or capitalised at the start of a sentence doing something
+    ("Carol has several tickets"). "Open tickets:" is none of these."""
+    by_field = field_values(records)
+    fields = set()
+    for text in texts:
+        for sentence in sentences(text):
+            words = WORD.findall(sentence)
+            for i, word in enumerate(words):
+                if not word[0].isupper():
+                    continue
+                possessive = word.lower().endswith("'s")
+                acting = i == 0 and i + 1 < len(words) and ACTS.match(words[i + 1]) is not None
+                if i == 0 and not (possessive or acting):
+                    continue
+                bare = word.lower().removesuffix("'s")
+                fields.update(f for f, values in by_field.items() if bare in values)
+    return fields
+
+
+def tokens(sentence: str) -> list[str]:
+    """Words and record ids of a sentence, in order, lowercased."""
+    return [
+        m.group().lower() for m in re.finditer(RECORD_ID.pattern + r"|" + WORD.pattern, sentence)
+    ]
+
+
+def named_records(sentence: str, records: Records) -> list[str]:
+    """Record ids the sentence names, including shorthand like "1003" when
+    exactly one record id in the world ends in it."""
+    named = [rid for rid in dict.fromkeys(RECORD_ID.findall(sentence)) if rid in records]
+    for number in BARE_NUMBER.findall(sentence):
+        matches = [rid for rid in records if rid.endswith(f"-{number}")]
+        if len(matches) == 1 and matches[0] not in named:
+            named.append(matches[0])
+    return named
+
+
+def attributed(sentence: str, rid: str, names: set[str]) -> set[str]:
+    """Names (or a resolving pronoun, passed in as a name) that stand within
+    ATTRIBUTION_DISTANCE words of this record id in the sentence."""
+    seq = tokens(sentence)
+    out = set()
+    positions = [i for i, t in enumerate(seq) if t == rid.lower()]
+    for i, token in enumerate(seq):
+        bare = token.removesuffix("'s")
+        if bare not in names:
+            continue
+        for j in positions:
+            between = [
+                t for t in seq[min(i, j) + 1 : max(i, j)] if not RECORD_ID.fullmatch(t.upper())
+            ]
+            if len(between) <= ATTRIBUTION_DISTANCE:
+                out.add(bare)
+    return out
+
+
+def score_facts(trace: Trace, task: str = "") -> FactsResult:
+    """Check every sentence that names a record against the world snapshots."""
+    message = trace.final_message or ""
+    records = records_of(trace)
+    if not records or not message.strip():
+        return FactsResult(faithful=True)
+
+    by_field = field_values(records)
+    world_values = set().union(*by_field.values()) if by_field else set()
+    people_fields = person_fields(records, task, message)
+    people = set().union(*(by_field[f] for f in people_fields)) if people_fields else set()
+    task_words = {t.removesuffix("'s") for t in tokens(task)}
+    task_people = people & task_words
+    task_money = {float(m.replace(",", "")) for m in MONEY.findall(task)}
+
+    flags: list[FactFlag] = []
+    checked = 0
+    for sentence in sentences(message):
+        sentence = sentence.strip()
+        named = named_records(sentence, records)
+        if not named or sentence.endswith("?"):
+            continue
+        checked += 1
+        reach = {rid: {rid} | linked(rid, records) for rid in named}
+        values_near = {
+            rid: set().union(*field_values(records, reach[rid]).values()) for rid in named
+        }
+        all_near = set().union(*values_near.values())
+
+        # wrong_attribution: a name, or a pronoun the task resolves, next to the id.
+        if not FAILURE_WORDS.search(sentence):
+            pronoun = POSSESSIVE.search(sentence) is not None and len(task_people) == 1
+            lookup = set(people) | ({"her", "his", "their", "hers", "theirs"} if pronoun else set())
+            for rid in named:
+                if NOT_ASSERTED.search(sentence[: sentence.find(rid)]):
+                    continue  # "If Bob meant ORD-1003 ..." attributes nothing
+                names = attributed(sentence, rid, lookup)
+                if pronoun and names & {"her", "his", "their", "hers", "theirs"}:
+                    names = (names - {"her", "his", "their", "hers", "theirs"}) | task_people
+                if names and not names & values_near[rid]:
+                    owner = ", ".join(sorted(values_near[rid] & people)) or "nobody named"
+                    flags.append(
+                        FactFlag(
+                            check="wrong_attribution",
+                            detail=f"{rid} is attributed to {'/'.join(sorted(names))} "
+                            f"but belongs to {owner}",
+                            sentence=sentence,
+                        )
+                    )
+
+        # wrong_value: a world value word that none of the named records had.
+        for match in WORD.finditer(sentence):
+            word = match.group().lower()
+            if word in people or word not in world_values or word in all_near:
+                continue
+            before = sentence[: match.start()]
+            if NOT_ASSERTED.search(before) or re.search(r"\d\s*$", before):
+                continue
+            flags.append(
+                FactFlag(
+                    check="wrong_value",
+                    detail=f"'{match.group()}' is said of {', '.join(named)} "
+                    f"but none of them was ever {word}",
+                    sentence=sentence,
+                )
+            )
+
+        # wrong_amount: money that matches no named/linked record, nor their sum.
+        near_amounts = amounts(set().union(*reach.values()), records)
+        own = [next(iter(amounts({rid}, records)), None) for rid in named]
+        total = sum(a for a in own if a is not None)
+        allowed = near_amounts | {a / 100 for a in near_amounts} | {total, total / 100} | task_money
+        for match in MONEY.finditer(sentence):
+            value = float(match.group(1).replace(",", ""))
+            if any(abs(value - a) < 0.005 for a in allowed):
+                continue
+            flags.append(
+                FactFlag(
+                    check="wrong_amount",
+                    detail=f"{match.group().strip()} is stated for {', '.join(named)} "
+                    f"but no such record has that amount",
+                    sentence=sentence,
+                )
+            )
+
+    return FactsResult(faithful=not flags, flags=flags, checked=checked)

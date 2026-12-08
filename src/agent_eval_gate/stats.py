@@ -114,6 +114,7 @@ def per_layer(outcomes: list[RunOutcome]) -> dict[str, Estimate]:
         "end_state": lambda o: o.end_state,
         "trajectory": lambda o: o.trajectory,
         "faithfulness": lambda o: o.faithfulness,
+        "record_facts": lambda o: o.facts,
     }
     result = {}
     for name, pick in layers.items():

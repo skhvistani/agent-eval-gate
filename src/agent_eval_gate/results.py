@@ -28,6 +28,10 @@ class RunOutcome(BaseModel):
     lexical: bool | None = Field(
         default=None, description="The no-model baseline's verdict, for calibration."
     )
+    facts: bool | None = Field(
+        default=None,
+        description="Record-facts check against the world snapshots. Reported, not yet gated on.",
+    )
     passed: bool = Field(description="Every layer that ran passed.")
 
     error: str | None = Field(default=None, description="Harness failure, if any.")

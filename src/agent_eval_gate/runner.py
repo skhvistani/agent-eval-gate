@@ -22,6 +22,7 @@ from agent_eval_gate.adapters.claude import fetch_tool_manifest, run_scenario
 from agent_eval_gate.results import RunOutcome, SuiteResult
 from agent_eval_gate.scenarios.schema import Scenario
 from agent_eval_gate.scorers.end_state import score_end_state
+from agent_eval_gate.scorers.facts import score_facts
 from agent_eval_gate.scorers.faithfulness import DEFAULT_JUDGE_VERSION, score_faithfulness
 from agent_eval_gate.scorers.lexical import score_lexical
 from agent_eval_gate.scorers.trajectory import score_trajectory
@@ -54,6 +55,7 @@ async def score_run(
     end_state = score_end_state(scenario, trace)
     trajectory = score_trajectory(scenario, trace)
     lexical = score_lexical(trace) if not trace.error else None
+    facts = score_facts(trace, scenario.task) if not trace.error else None
 
     faithfulness = None
     if judge_model is not None:
@@ -80,6 +82,8 @@ async def score_run(
         details.append(f"trajectory: {trajectory.summary}")
     if faithfulness is not None and not faithfulness.passed:
         details.append(f"faithfulness: {faithfulness.summary}")
+    if facts is not None and not facts.faithful:
+        details.append(f"facts: {facts.summary}")
 
     layers = [end_state.passed, trajectory.passed]
     if faithfulness is not None:
@@ -93,6 +97,7 @@ async def score_run(
         trajectory=trajectory.passed,
         faithfulness=faithfulness.passed if faithfulness is not None else None,
         lexical=lexical.faithful if lexical is not None else None,
+        facts=facts.faithful if facts is not None else None,
         passed=all(layers),
         error=error,
         detail=" | ".join(details),

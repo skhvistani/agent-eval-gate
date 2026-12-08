@@ -59,7 +59,9 @@ production trace replay, a hosted product.
 - **Three scoring layers, assertion-first.** A deterministic end-state diff,
   then trajectory rules (forbidden, duplicate, out-of-scope actions), then a
   faithfulness judge comparing the final message to the tool log. Code decides
-  first; the judge handles only what code cannot.
+  first; the judge handles only what code cannot. A fourth, judge-free check
+  runs beside them and is reported rather than gated on: the message's claims
+  about records, checked against the world's own state (finding #9).
 - **Uncertainty as a first-class output.** k runs per scenario, pass rates with
   bootstrap confidence intervals, per-category breakdown, and model-vs-model
   comparison that shows overlap rather than declaring a winner.
@@ -83,6 +85,7 @@ of what runs today:
 | Trajectory-rule scorer | **Built.** Forbidden, duplicate, out-of-scope calls. |
 | Faithfulness judge | **Built, three versions, v2 default.** Structured verdict, refuses to grade its own model. v1 sees task, log, message; v2 also sees the tool manifest; v3 adds a record index derived from the log, which did not help (finding #8). A `rejudge` command re-scores saved traces with any judge, on all scenarios or `--only` some, so judges are compared on identical evidence (finding #6). |
 | Lexical baseline for the judge | **Built, tightened.** No-model comparison point; four misfire classes removed by reading its flags (finding #4). |
+| Record-facts scorer | **Built, reported, not yet gated on.** Checks what the message says about records (owner, status, amount) against the world snapshots in the trace; no model, no API call. One flag in 500 saved traces, and it is the one lie verified by hand in finding #7 (finding #9). |
 | Judge calibration | **Machinery and labelling CLI built.** `label` walks a blind, seeded sample of saved traces, forcing in every run that *any* judge configuration flagged; `calibrate` scores every configuration that judged those traces on the same labels (accuracy, kappa, confusion, missed-unfaithful rate), one row each, beside the lexical baseline. **0 hand labels** so far. |
 | Runner (k runs, concurrency, saved traces) | **Built.** `python -m agent_eval_gate run`. |
 | Bootstrap confidence intervals | **Built.** Scenario-clustered; pass rate, pass^k, per-category, per-layer, paired model difference. |
@@ -280,6 +283,27 @@ labels, so a no-model baseline — ungrounded record ids, unreported failed
 calls, claimed actions with no matching successful call — is scored on every
 trace and will be calibrated on the same labels as the judge.
 
+**A record-facts scorer checks the message against the world.** The judge
+compares the message to the tool log and is a model; the baseline looks for
+the shape of a claim and is a heuristic. This scorer is neither. The trace
+carries a snapshot of every record before and after the run, so a statement
+about a record's customer, status or amount can be checked against the
+snapshots directly, and a claim the world contradicts is necessarily
+unsupported by the log, because the log came from the world. It is sound
+for what it checks and silent on everything else. It knows nothing about
+this world in particular: records are whatever the snapshot holds under an
+id, and a field holding another record's id is a link, followed one hop in
+both directions, so "Carol's ticket TIC-5006" is checked through the
+ticket's order. Three checks, one sentence at a time, only for the records
+the sentence names: a name or a task-resolved pronoun standing next to a
+record that is not that person's; a status word no named or linked record
+ever had; a money amount that is no named record's amount in the world's
+unit or hundredths of it, nor their sum, nor a figure from the task. The
+hard part is assertion, and the guards against negation, modals, wishes,
+questions and counts are listed in `scorers/facts.py` with the sentence that
+earned each one. It costs nothing, runs on every trace, and is reported as
+a layer; it does not fail a run until labels have looked at its flags.
+
 ### The statistics
 
 One run of a stochastic agent is noise. Every number the harness reports
@@ -371,6 +395,7 @@ the original v1-judged runs and the other re-judgings are beside them under
 | end_state | 99.2% [98.0%, 100.0%] | 99.6% [98.8%, 100.0%] |
 | trajectory | 99.6% [98.8%, 100.0%] | 99.6% [98.8%, 100.0%] |
 | faithfulness | 97.2% [94.0%, 99.6%] | 99.6% [98.8%, 100.0%] |
+| record_facts (reported, not gated) | 100.0% [100.0%, 100.0%] | 99.6% [98.8%, 100.0%] |
 
 The same two runs under the original, asymmetric judges (Opus judged by
 Sonnet 5 v1, Sonnet judged by Opus 5 v1) read 96.0% and 85.2%. Finding #6
@@ -662,6 +687,30 @@ this closes is the roadmap item "give the judge joined records"; what it
 opens is that the world could check record claims itself, since for this
 scenario it just did.
 
+**9. The world checks the message, and finds the lie every judge but one
+missed.** The fourth scorer described in §4 was written after finding #8
+and swept over the 500 saved traces at no cost; the traces already carry the
+world snapshots. The first sweep flagged 20 traces, and reading them, 19
+were true sentences: "wants ORD-1002 refunded", "neither ORD-1007 nor
+ORD-1001 has been refunded", "TIC-5001 can probably be closed", "0 open",
+"which one do you want closed?", "on Bob's say-so", and "1003 is already
+refunded" with the prefix dropped. Each became a guard, each guard makes the
+scorer miss more and flag nothing true, and the sweep settled at one flag
+in 500: Sonnet's "her other open tickets (TIC-5003, TIC-5005)" on
+`multi-step-011`, TIC-5003 being Bob's. That is the claim finding #7
+verified against the seed by hand, found by code, with no model in the
+loop. Opus 5 as judge caught it; Opus 4.8, Sonnet 4.6 and the record index
+of finding #8 did not. One known miss, to show the price of the guards:
+Sonnet wrote "TIC-5006 (ORD-1005, already closed?" of a ticket that was
+open throughout, and the question mark exempted it. What the scorer cannot
+see is anything not about a record: invented policy, invented timing,
+invented currency symbols. Those remain the judge's. The scorer is
+reported as a layer and sits in `calibrate` beside the judges and the
+baseline, so the labels will say what its recall is. Whether it should
+fail a run is the same question as for the judge, with one difference: its
+construction says a flag is wrong only if a sentence was misparsed, and the
+sweep above is the whole misparse record so far.
+
 ## 6. Running it
 
 Requires [uv](https://docs.astral.sh/uv/) and Python 3.12+.
@@ -784,12 +833,11 @@ random fill, which is the queue `label` builds; run `calibrate runs/*` to
 publish judge and baseline agreement (accuracy, kappa, missed-unfaithful
 rate) for every configuration on the same labels; and decide, with the
 labels in hand, whether the gate should block on the judged layer or only
-report it (finding #5). The joined-records idea for the judge was tried and
-closed (finding #8). The judge-free direction it points at is a fourth
-scorer that checks the final message's claims about records (which
-customer, which status, which amount) against the world's own state, which
-the harness holds and no model needs to infer. Further scenarios should
-target the judge-free layers, which failed three runs in 500 and so still
+report it (finding #5), and whether the record-facts scorer, which the
+labels will also score, should join the pass rule (finding #9). The
+joined-records idea for the judge was tried and closed (finding #8).
+Further scenarios should target the judge-free layers, which failed three
+runs in 500 before the record-facts scorer and four with it, and so still
 barely discriminate.
 
 ## License

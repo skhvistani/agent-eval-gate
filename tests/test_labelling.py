@@ -281,9 +281,15 @@ def test_calibrate_scores_each_judge_configuration_on_the_same_labels(tmp_path):
     assert set(by_name) == {"j v1", "k v2"}
     assert by_name["j v1"].accuracy == pytest.approx(1.0)
     assert by_name["k v2"].false_positive == 1 and by_name["k v2"].accuracy == pytest.approx(2 / 3)
-    # Only the disputed trace is listed, with a column per configuration.
-    assert [d.trace_id for d in report.disagreements] == [f"r/{SCENARIO.id}:0"]
+    # Disputed traces are listed with a column per configuration. Trace 1 is
+    # there because the record-facts scorer, with no world snapshots to check
+    # against, found nothing wrong where the human did.
+    assert [d.trace_id for d in report.disagreements] == [
+        f"r/{SCENARIO.id}:0",
+        f"r/{SCENARIO.id}:1",
+    ]
     assert report.disagreements[0].judges == {"j v1": True, "k v2": False}
+    assert report.disagreements[1].facts is True and report.facts is not None
     assert "k v2" in report.render()
 
 

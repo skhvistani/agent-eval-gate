@@ -4,6 +4,7 @@ This is the raw evidence every scorer reads, so it is defined once here and
 is the only thing a scorer is allowed to look at:
 
   - end-state diff     reads `final_state`
+  - record facts       reads `initial_state` and `final_state`
   - trajectory rules   read `tool_calls` (names, arguments, duplicates)
   - faithfulness judge reads `final_message` against `tool_calls`
 
