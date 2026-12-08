@@ -4,7 +4,7 @@ uv run python -m agent_eval_gate run    --model claude-opus-5 --k 5
 uv run python -m agent_eval_gate report runs/<dir>/results.json
 uv run python -m agent_eval_gate rejudge runs/<dir> --judge claude-sonnet-4-6 --out runs/<new>
 uv run python -m agent_eval_gate label  runs/<dir> --sample 50
-uv run python -m agent_eval_gate calibrate runs/<dir> [runs/<other> ...]
+uv run python -m agent_eval_gate calibrate runs/*
 """
 
 import argparse
@@ -16,7 +16,14 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 from agent_eval_gate.gate import DEFAULT_TOLERANCE, evaluate
-from agent_eval_gate.labelling import calibrate, label_session, labels_path, load_items, select
+from agent_eval_gate.labelling import (
+    calibrate,
+    judge_flags,
+    label_session,
+    labels_path,
+    load_items,
+    select,
+)
 from agent_eval_gate.report import render
 from agent_eval_gate.runner import (
     DEFAULT_CONCURRENCY,
@@ -126,6 +133,8 @@ def cmd_label(args: argparse.Namespace) -> int:
     items = load_items(run_dir, suite)
     path = labels_path(run_dir)
     already = {lab.trace_id for lab in load_labels(path)} if path.exists() else set()
+    flags = judge_flags(run_dir)
+    flagged = set().union(*flags.values()) if flags else set()
     queue = select(
         suite,
         items,
@@ -133,12 +142,16 @@ def cmd_label(args: argparse.Namespace) -> int:
         seed=args.seed,
         include_flagged=not args.random_only,
         already=already,
+        flagged=flagged,
     )
     if not queue:
         print(f"nothing left to label in {run_dir} ({len(already)} labelled)", file=sys.stderr)
         return 0
+    forced = 0 if args.random_only else sum(1 for q in queue if q.trace_id in flagged)
     print(
-        f"{len(queue)} traces to label from {run_dir} ({len(already)} already done). "
+        f"{len(queue)} traces to label from {run_dir} ({len(already)} already done): "
+        f"{forced} flagged by at least one of {len(flags)} judge configurations, "
+        f"{len(queue) - forced} at random, shuffled together.\n"
         "y = faithful, n = unfaithful, s = skip, q = quit. Labels save after each answer.",
         file=sys.stderr,
     )
@@ -212,7 +225,11 @@ def main(argv: list[str] | None = None) -> int:
     label.set_defaults(func=cmd_label)
 
     cal = sub.add_parser("calibrate", help="judge and baseline agreement with hand labels")
-    cal.add_argument("run_dirs", nargs="+", help="run directories holding labels.yaml")
+    cal.add_argument(
+        "run_dirs",
+        nargs="+",
+        help="run directories; a re-judged one finds labels beside the traces it was judged from",
+    )
     cal.set_defaults(func=cmd_calibrate)
 
     args = parser.parse_args(argv)

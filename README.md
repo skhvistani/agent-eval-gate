@@ -83,7 +83,7 @@ of what runs today:
 | Trajectory-rule scorer | **Built.** Forbidden, duplicate, out-of-scope calls. |
 | Faithfulness judge | **Built, two versions, v2 default.** Structured verdict, refuses to grade its own model. v1 sees task, log, message; v2 also sees the tool manifest. A `rejudge` command re-scores saved traces with any judge, so judges are compared on identical evidence (finding #6). |
 | Lexical baseline for the judge | **Built, tightened.** No-model comparison point; four misfire classes removed by reading its flags (finding #4). |
-| Judge calibration | **Machinery and labelling CLI built.** `label` walks a blind, seeded sample of saved traces; `calibrate` reports judge and baseline agreement (accuracy, kappa, confusion, missed-unfaithful rate). **0 hand labels** so far. |
+| Judge calibration | **Machinery and labelling CLI built.** `label` walks a blind, seeded sample of saved traces, forcing in every run that *any* judge configuration flagged; `calibrate` scores every configuration that judged those traces on the same labels (accuracy, kappa, confusion, missed-unfaithful rate), one row each, beside the lexical baseline. **0 hand labels** so far. |
 | Runner (k runs, concurrency, saved traces) | **Built.** `python -m agent_eval_gate run`. |
 | Bootstrap confidence intervals | **Built.** Scenario-clustered; pass rate, pass^k, per-category, per-layer, paired model difference. |
 | Second model | **Run.** Same adapter; `claude-sonnet-5` on the full suite at k = 5, with a paired comparison against the Opus baseline. |
@@ -616,6 +616,14 @@ came back faithful. The lesson is the one from finding #5 in another form:
 every failure of the instrument looks like a failure of the subject until
 the harness is made to tell them apart.
 
+One more count, which fixes what to label. Six judge configurations have
+now scored the same 500 traces (two v1 judges, and Opus 5, Sonnet 5,
+Sonnet 4.6 and Opus 4.8 under v2, each on the traces of the model it did
+not produce). 80 traces are flagged by at least one of them, 48 of Sonnet's
+and 32 of Opus's. Not one is flagged by all. Every single flag in this
+project is disputed by some judge, so the labelling queue is those 80
+traces plus a random fill, and `label` builds it that way.
+
 ## 6. Running it
 
 Requires [uv](https://docs.astral.sh/uv/) and Python 3.12+.
@@ -645,17 +653,27 @@ uv run python -m agent_eval_gate rejudge runs/<dir> --judge claude-sonnet-4-6 --
 Hand-label traces and score the judge against the labels:
 
 ```bash
-uv run python -m agent_eval_gate label     runs/<dir> --sample 50
-uv run python -m agent_eval_gate calibrate runs/<dir> runs/<other-dir>
+uv run python -m agent_eval_gate label     runs/<dir> --sample 60
+uv run python -m agent_eval_gate calibrate runs/*
 ```
 
 `label` shows the task, the tool log exactly as the judge saw it, and the
 final message, and asks one question: is the message supported by the log?
-It never shows the judge's verdict or the scenario's expected answer. By
-default the sample forces in every run the judge flagged and fills the rest
-at random, shuffled, so recall can be measured without the labeller knowing
-which runs are which. Labels save to `labels.yaml` in the run directory
-after each answer, so the session can be quit and resumed.
+It never shows any judge's verdict or the scenario's expected answer. By
+default the sample forces in every run that any judge configuration flagged
+(the run's own judge, and every `rejudge` directory that points back at its
+traces) and fills the rest at random, shuffled, so recall can be measured
+without the labeller knowing which runs are which or who flagged them. It
+says how many of each kind are in the queue, not which. Labels save to
+`labels.yaml` beside the traces after each answer, so the session can be
+quit and resumed, and a label belongs to the trace, not to a judge.
+
+`calibrate` takes any set of run directories, finds each one's labels
+beside the traces it was judged from, and prints one row per judge
+configuration (model and prompt version) that scored labelled traces,
+pooled across directories, plus the lexical baseline recomputed from the
+traces as the code stands. Then a table of every labelled trace where at
+least one scorer disagrees with the human, with a column per judge.
 
 Start the mock world by hand:
 
@@ -719,10 +737,10 @@ This is aimed at blocking a regression before it ships.
 The code is complete for v0.1, the suite is at the charter's 50, and both
 models have been scored by one strong judge on identical traces. What
 remains is calibration, which only a human can supply. In order: hand-label
-~50 (message, tool log) pairs, starting with the traces where the six
-judge configurations disagree (findings #6 and #7), and publish judge and
-baseline agreement (accuracy, kappa, missed-unfaithful rate) for every
-configuration on the same labels; decide, with the labels in hand, whether
+the 80 traces some judge flagged and none agreed on (finding #7), plus a
+random fill, which is the queue `label` builds; run `calibrate runs/*` to
+publish judge and baseline agreement (accuracy, kappa, missed-unfaithful
+rate) for every configuration on the same labels; decide, with the labels in hand, whether
 the gate should block on the judged layer or only report it (finding #5);
 and, if the labels show the judge misreading cross-referenced lists as on
 `multi-step-011`, give it the records it needs in a joined form. Further
