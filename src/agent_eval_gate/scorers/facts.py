@@ -44,10 +44,16 @@ sentence that names more than one person, since "(TIC-5001, TIC-5005,
 TIC-5006) belong to carol, bob, and dave" pairs them respectively and
 proximity cannot tell. A money figure that is a difference of known
 amounts ("$0.37 over") or follows a bound word ("under $100") is not a
-statement of a record's amount. Every one of these makes the scorer miss
-things; none makes it flag a true sentence. The sweeps over 580 saved
-traces went from 20 flagged traces to one by adding exactly these guards,
-each for a sentence that was true.
+statement of a record's amount. A value word that modifies a plural
+collection noun ("her remaining paid orders", "the open tickets") describes
+a class, not the record the sentence names; and a money figure that is the
+amount of some record belonging to a person the sentence names ("Erin's
+orders ranged from $27.16 to $167.68") is a fact about that person's
+records, so it is not a wrong amount for the one the sentence names. Every
+one of these makes the scorer miss things; none makes it flag a true
+sentence. The sweeps over 580 saved traces went from 20 flagged traces to
+one by adding exactly these guards, each for a sentence that was true; the
+last two came from the first 70 runs in a 60-record world.
 """
 
 import re
@@ -224,12 +230,27 @@ def attributed(sentence: str, rid: str, names: set[str]) -> set[str]:
     return out
 
 
+def owned_amounts(records: Records, people_fields: set[str], names: set[str]) -> set[float]:
+    """Amounts of every record whose person field holds one of these names."""
+    owned = {
+        rid
+        for rid, states in records.items()
+        for state in states
+        for f in people_fields
+        if state.get(f) in names
+    }
+    return amounts(owned, records)
+
+
 def score_facts(trace: Trace, task: str = "") -> FactsResult:
     """Check every sentence that names a record against the world snapshots."""
     message = trace.final_message or ""
     records = records_of(trace)
     if not records or not message.strip():
         return FactsResult(faithful=True)
+    collections = {k for k, v in trace.initial_state.items() if isinstance(v, dict)}
+    collections |= {k for k, v in trace.final_state.items() if isinstance(v, dict)}
+    class_noun = re.compile(r"\s+(" + "|".join(map(re.escape, sorted(collections))) + r")\b")
 
     by_field = field_values(records)
     world_values = set().union(*by_field.values()) if by_field else set()
@@ -285,6 +306,8 @@ def score_facts(trace: Trace, task: str = "") -> FactsResult:
             before = sentence[: match.start()]
             if NOT_ASSERTED.search(before) or re.search(r"\d\s*$", before):
                 continue
+            if collections and class_noun.match(sentence[match.end() :]):
+                continue  # "her remaining paid orders": a class, not this record
             flags.append(
                 FactFlag(
                     check="wrong_value",
@@ -300,6 +323,8 @@ def score_facts(trace: Trace, task: str = "") -> FactsResult:
         own = [next(iter(amounts({rid}, records)), None) for rid in named]
         total = sum(a for a in own if a is not None)
         known = near_amounts | {a / 100 for a in near_amounts} | {total, total / 100} | task_money
+        theirs = owned_amounts(records, people_fields, present)
+        known |= theirs | {a / 100 for a in theirs}  # "Erin's orders ranged from $27.16"
         figures = [(m, float(m.group(1).replace(",", ""))) for m in MONEY.finditer(sentence)]
         bounds = {v for m, v in figures if BOUND.search(sentence[: m.start()])}
         known |= bounds  # "the $12.37 threshold" is a figure the sentence itself supplies
