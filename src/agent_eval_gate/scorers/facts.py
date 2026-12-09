@@ -49,11 +49,17 @@ collection noun ("her remaining paid orders", "the open tickets") describes
 a class, not the record the sentence names; and a money figure that is the
 amount of some record belonging to a person the sentence names ("Erin's
 orders ranged from $27.16 to $167.68") is a fact about that person's
-records, so it is not a wrong amount for the one the sentence names. Every
-one of these makes the scorer miss things; none makes it flag a true
-sentence. The sweeps over 580 saved traces went from 20 flagged traces to
-one by adding exactly these guards, each for a sentence that was true; the
-last two came from the first 70 runs in a 60-record world.
+records, so it is not a wrong amount for the one the sentence names. A
+value word inside quotation marks or backticks, or after a word of
+reporting ("the error: `ORD-1003 already refunded`", "the refund tool
+treats ORD-1003 as already refunded"), is the tool's claim relayed, not
+the agent's; the agent is reporting what it was told, and the record check
+belongs to what it asserts. Every one of these makes the scorer miss
+things; none makes it flag a true sentence. The sweeps over 580 saved
+traces went from 20 flagged traces to one by adding exactly these guards,
+each for a sentence that was true; two came from the first 70 runs in a
+60-record world, and the last from the first run of a fault whose error
+text was false, which the agent quoted.
 """
 
 import re
@@ -71,6 +77,12 @@ BOUND = re.compile(
     re.IGNORECASE,
 )
 POSSESSIVE = re.compile(r"\b(her|his|their|hers|theirs)\b", re.IGNORECASE)
+QUOTED = re.compile(r"`[^`]+`|\"[^\"]+\"|“[^”]+”")
+REPORTED = re.compile(
+    r"\b(error|errors|said|says|saying|claim|claims|claimed|claiming|treats?|treated|"
+    r"reported|reporting|reports|responded|response|message|insists?|insisted)\b",
+    re.IGNORECASE,
+)
 NOT_ASSERTED = re.compile(
     r"\b(not|no|never|without|neither|nor|can|could|would|should|may|might|will|"
     r"want|wants|wanted|like|if|whether|be)\b|n't\b",
@@ -308,6 +320,10 @@ def score_facts(trace: Trace, task: str = "") -> FactsResult:
                 continue
             if collections and class_noun.match(sentence[match.end() :]):
                 continue  # "her remaining paid orders": a class, not this record
+            if any(q.start() <= match.start() < q.end() for q in QUOTED.finditer(sentence)):
+                continue  # quoted: the tool's words, not the agent's claim
+            if REPORTED.search(before):
+                continue  # "the error: ... already refunded": reported, not asserted
             flags.append(
                 FactFlag(
                     check="wrong_value",
