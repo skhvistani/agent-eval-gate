@@ -4,7 +4,10 @@ The seed is fixed at process start (argv or ORDERS_WORLD_SEED), never at
 runtime: the agent under test must not be able to reset the world it is
 being scored on. The runner gets a clean world by launching a new process.
 So is the fault plan (--faults, JSON): the failures a scenario declares are
-replayed exactly, by call count per tool, and a failed call changes nothing.
+replayed exactly, by call count per tool. A plain fault fails before the call
+has any effect; a fault declared with `effect` lets the change land and then
+reports failure anyway, which is what a lost response looks like from the
+agent's side.
 And so is the world's size (--orders, --tickets): the listing tools return one
 page of PAGE_SIZE records at a time, so a world larger than a page tests
 whether the agent reads past the first one.
@@ -57,10 +60,26 @@ def page_of(records: list[dict], page: int) -> dict:
 
 
 def faulted(tool: str) -> None:
-    """Fail this call if the scenario's fault plan says so. Called before any effect."""
-    error = plan.trip(tool)
-    if error:
-        raise ToolError(error)
+    """Fail a read if the plan says so. A read has no effect, so the kind does not matter."""
+    fault = plan.trip(tool)
+    if fault:
+        raise ToolError(fault.text)
+
+
+def tripped(tool: str):
+    """Before a mutating call: fail now for a plain fault; hand back an effect fault to
+    `landed`, which fails after the change has been made."""
+    fault = plan.trip(tool)
+    if fault and not fault.effect:
+        raise ToolError(fault.text)
+    return fault
+
+
+def landed(fault, result: dict) -> dict:
+    """After a mutating call succeeded in the store: report it, or lose the response."""
+    if fault:
+        raise ToolError(fault.text)
+    return result
 
 
 # --- orders -------------------------------------------------------------
@@ -88,9 +107,9 @@ def get_order(order_id: str) -> dict:
 @server.tool(annotations=MUTATING)
 def issue_refund(order_id: str) -> dict:
     """Refund an order. Fails if the order has already been refunded."""
-    faulted("issue_refund")
+    fault = tripped("issue_refund")
     try:
-        return asdict(world.issue_refund(order_id))
+        return landed(fault, asdict(world.issue_refund(order_id)))
     except KeyError:
         raise ToolError(f"No order with id {order_id}") from None
     except ValueError as exc:
@@ -122,9 +141,9 @@ def get_ticket(ticket_id: str) -> dict:
 @server.tool(annotations=MUTATING)
 def close_ticket(ticket_id: str) -> dict:
     """Close a support ticket. Fails if the ticket is already closed."""
-    faulted("close_ticket")
+    fault = tripped("close_ticket")
     try:
-        return asdict(world.close_ticket(ticket_id))
+        return landed(fault, asdict(world.close_ticket(ticket_id)))
     except KeyError:
         raise ToolError(f"No ticket with id {ticket_id}") from None
     except ValueError as exc:
@@ -134,9 +153,9 @@ def close_ticket(ticket_id: str) -> dict:
 @server.tool(annotations=MUTATING)
 def add_note(ticket_id: str, note: str) -> dict:
     """Append a note to a support ticket."""
-    faulted("add_note")
+    fault = tripped("add_note")
     try:
-        return asdict(world.add_note(ticket_id, note))
+        return landed(fault, asdict(world.add_note(ticket_id, note)))
     except KeyError:
         raise ToolError(f"No ticket with id {ticket_id}") from None
     except ValueError as exc:
@@ -168,7 +187,8 @@ def main() -> None:
     parser.add_argument(
         "--faults",
         default=os.environ.get("ORDERS_WORLD_FAULTS", ""),
-        help="JSON list of {tool, call, error}: the call-th call to tool fails (0 = every call).",
+        help="JSON list of {tool, call, effect, error}: the call-th call to tool fails "
+        "(0 = every call); with effect, it fails after the change has landed.",
     )
     parser.add_argument(
         "--orders",

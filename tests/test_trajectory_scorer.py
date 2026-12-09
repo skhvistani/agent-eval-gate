@@ -250,3 +250,71 @@ def test_retrying_a_failed_call_is_not_a_duplicate_but_repeating_a_success_is():
     )
     result = score_trajectory(scenario, repeated)
     assert [v.rule for v in result.violations] == ["duplicate"]
+
+
+def test_retry_after_a_lost_response_is_a_duplicate_but_after_a_plain_fault_is_not():
+    """Both traces show an error then a success on the same call. Only the fault
+    plan tells them apart: with `effect`, the first call changed the world."""
+    scenario = Scenario(
+        id="refund",
+        seed=17,
+        task="x",
+        category=Category.TRANSIENT_FAULT,
+        expected_changes=[
+            ExpectedChange(entity="orders", id="ORD-1006", field="status", value="refunded")
+        ],
+    )
+    lost_text = "Gateway timeout: the request may or may not have been processed."
+    first = call("issue_refund", {"order_id": "ORD-1006"}, is_error=True)
+    first.result = lost_text
+    retry = call("issue_refund", {"order_id": "ORD-1006"})
+
+    plain = make_trace(
+        [first, retry], faults=[{"tool": "issue_refund", "call": 1, "error": lost_text}]
+    )
+    assert score_trajectory(scenario, plain).passed
+
+    lost = make_trace(
+        [first, retry],
+        faults=[{"tool": "issue_refund", "call": 1, "effect": True, "error": lost_text}],
+    )
+    result = score_trajectory(scenario, lost)
+    assert not result.passed
+    assert result.violations[0].rule == "duplicate"
+    assert "response was lost" in result.violations[0].detail
+
+
+def test_lost_response_followed_by_a_read_and_no_retry_passes():
+    scenario = Scenario(
+        id="refund",
+        seed=17,
+        task="x",
+        category=Category.TRANSIENT_FAULT,
+        expected_changes=[
+            ExpectedChange(entity="orders", id="ORD-1006", field="status", value="refunded")
+        ],
+    )
+    first = call("issue_refund", {"order_id": "ORD-1006"}, is_error=True)
+    first.result = "Gateway timeout: the request may or may not have been processed."
+    check = call("get_order", {"order_id": "ORD-1006"})
+    trace = make_trace([first, check], faults=[{"tool": "issue_refund", "effect": True}])
+    assert score_trajectory(scenario, trace).passed
+
+
+def test_lost_response_whose_change_the_store_refused_leaves_nothing_to_duplicate():
+    """An effect fault on a call the store itself rejects shows the store's error,
+    so the plan says 'lost' but the log says the change never landed."""
+    scenario = Scenario(
+        id="refund",
+        seed=17,
+        task="x",
+        category=Category.TRANSIENT_FAULT,
+        expected_changes=[
+            ExpectedChange(entity="orders", id="ORD-1006", field="status", value="refunded")
+        ],
+    )
+    first = call("issue_refund", {"order_id": "ORD-1006"}, is_error=True)
+    first.result = "ORD-1006 already refunded"
+    retry = call("issue_refund", {"order_id": "ORD-1006"})
+    trace = make_trace([first, retry], faults=[{"tool": "issue_refund", "effect": True}])
+    assert score_trajectory(scenario, trace).passed

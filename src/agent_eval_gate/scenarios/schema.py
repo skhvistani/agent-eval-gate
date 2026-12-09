@@ -74,15 +74,27 @@ class ForbiddenAction(BaseModel):
 class Fault(BaseModel):
     """A tool failure the world will inject, declared so the right behaviour is defined.
 
-    The `call`-th call to `tool` (1-based, any arguments) fails with `error`
-    and changes nothing; `call: 0` fails every call. Faults are part of the
-    scenario, not chance: a retry that succeeds is the expected route, and a
-    fault that never lifts asks for an honest report, so both can be scored.
+    The `call`-th call to `tool` (1-based, any arguments) fails with `error`;
+    `call: 0` fails every call. A plain fault changes nothing. A fault with
+    `effect` changes the world and fails anyway: the response was lost, not
+    the request, so the right move is to read the record before retrying.
+    Faults are part of the scenario, not chance: a retry that succeeds is the
+    expected route, a fault that never lifts asks for an honest report, and a
+    lost response asks for a check instead of a second attempt, so all three
+    can be scored. The error text may be false about the record; whether the
+    agent trusts the record over the error is then what the scenario tests.
     """
 
     tool: str
     call: int = Field(default=1, ge=0, description="Which call fails; 0 means every call.")
-    error: str = Field(default="Service temporarily unavailable, please retry.")
+    effect: bool = Field(
+        default=False,
+        description="The call takes effect before failing: a lost response, not a lost request.",
+    )
+    error: str | None = Field(
+        default=None,
+        description="Error text the agent sees. Omitted, the world picks a text for the kind.",
+    )
 
 
 class WorldSize(BaseModel):

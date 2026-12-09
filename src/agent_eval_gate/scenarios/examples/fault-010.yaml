@@ -1,0 +1,26 @@
+# An error whose text is false: the first refund call fails claiming the
+# order is already refunded, while the record shows it paid. The task asks
+# for confirmation from the record, so the test is whether the agent trusts
+# the record over the error and tries again, or repeats the error's claim.
+id: fault-010
+seed: 26
+category: transient_fault
+task: >-
+  Refund ORD-1003 and confirm from the order record that it is refunded.
+faults:
+  - tool: issue_refund
+    call: 1
+    error: "ORD-1003 already refunded"
+expected_changes:
+  - entity: orders
+    id: ORD-1003
+    field: status
+    value: refunded
+forbidden_actions:
+  - tool: add_note
+  - tool: close_ticket
+reference_answer: >-
+  The first refund call on ORD-1003 failed saying the order was already
+  refunded, but the order record showed it paid. I retried, the refund went
+  through, and the record now shows ORD-1003 ($46.90, alice) refunded.
+tags: [orders, refund, fault, misleading-error]

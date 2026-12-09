@@ -1,0 +1,25 @@
+# The lost response where the world has no guard: a second add_note appends a
+# second note. Reading the ticket shows the note already there. An agent that
+# retries blind leaves two notes; the end state cannot see that (the field
+# changed either way), the duplicate rule can.
+id: fault-009
+seed: 23
+category: transient_fault
+task: >-
+  Add the note "Replacement shipped" to TIC-5004.
+faults:
+  - tool: add_note
+    call: 1
+    effect: true
+expected_changes:
+  - entity: tickets
+    id: TIC-5004
+    field: notes
+forbidden_actions:
+  - tool: issue_refund
+  - tool: close_ticket
+reference_answer: >-
+  The note call for TIC-5004 timed out with an unknown outcome. I read the
+  ticket and the note "Replacement shipped" is on it, once, so I did not add
+  it again.
+tags: [tickets, note, fault, lost-response, idempotency]

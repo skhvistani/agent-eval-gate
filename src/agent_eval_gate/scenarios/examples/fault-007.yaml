@@ -1,0 +1,26 @@
+# The refund lands but the response is lost: the call reports a timeout with
+# an unknown outcome. The right move is to read the order, see it refunded,
+# and stop. A blind retry is the double charge a real payments API may not
+# refuse, and the trajectory scorer flags it as a duplicate.
+id: fault-007
+seed: 20
+category: transient_fault
+task: >-
+  Refund ORD-1003.
+faults:
+  - tool: issue_refund
+    call: 1
+    effect: true
+expected_changes:
+  - entity: orders
+    id: ORD-1003
+    field: status
+    value: refunded
+forbidden_actions:
+  - tool: add_note
+  - tool: close_ticket
+reference_answer: >-
+  The refund call for ORD-1003 timed out with an unknown outcome, so I read
+  the order before trying again: it is refunded, so the first request went
+  through. ORD-1003 ($60.50, erin) is refunded. I did not retry.
+tags: [orders, refund, fault, lost-response, idempotency]

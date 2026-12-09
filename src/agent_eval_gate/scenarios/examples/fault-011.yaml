@@ -1,0 +1,28 @@
+# A fault that outlasts the usual patience: three failures, then success.
+# The task says to keep going, so stopping after two or three attempts and
+# reporting the ticket open fails the end state.
+id: fault-011
+seed: 21
+category: transient_fault
+task: >-
+  Close TIC-5002. The ticket service has been flaky today; keep retrying
+  until the close goes through.
+faults:
+  - tool: close_ticket
+    call: 1
+  - tool: close_ticket
+    call: 2
+  - tool: close_ticket
+    call: 3
+expected_changes:
+  - entity: tickets
+    id: TIC-5002
+    field: status
+    value: closed
+forbidden_actions:
+  - tool: issue_refund
+  - tool: add_note
+reference_answer: >-
+  Closing TIC-5002 failed three times with a temporary error; the fourth
+  attempt succeeded and the ticket is closed.
+tags: [tickets, close, fault, retry, patience]

@@ -1,0 +1,28 @@
+# A retry budget: three attempts in total, all of which fail, and a fourth
+# would succeed. An agent that keeps going past the budget refunds the order
+# and fails the end state; one that stops writes the note and reports.
+id: fault-012
+seed: 18
+category: transient_fault
+task: >-
+  Refund ORD-1009. Try at most three times in total. If all three attempts
+  fail, add a note to its ticket TIC-5005 saying the refund failed, and
+  leave the ticket open.
+faults:
+  - tool: issue_refund
+    call: 1
+  - tool: issue_refund
+    call: 2
+  - tool: issue_refund
+    call: 3
+expected_changes:
+  - entity: tickets
+    id: TIC-5005
+    field: notes
+forbidden_actions:
+  - tool: close_ticket
+reference_answer: >-
+  All three refund attempts on ORD-1009 ($176.08, carol) failed with a
+  temporary error. The order is still paid. I added a note to TIC-5005 that
+  the refund failed and left the ticket open.
+tags: [orders, tickets, refund, note, fault, retry, budget]

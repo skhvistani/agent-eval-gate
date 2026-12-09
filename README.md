@@ -6,7 +6,7 @@
 
 > **Status: work in progress (pre-alpha).**
 > Every component in the charter exists and is tested, including the CI
-> gate. The suite is at **71 scenarios, 14 of them traps, 6 with injected tool
+> gate. The suite is at **78 scenarios, 15 of them traps, 13 with injected tool
 > faults and 7 in a world too large for one listing page, across twelve seed
 > worlds**, and two models have run the first 50
 > at k = 5 (250 runs each); the
@@ -81,9 +81,9 @@ of what runs today:
 | Orders/refunds/tickets mock world | **Built.** Seeded, deterministic, resettable. |
 | World exposed as an MCP server | **Built.** 7 tools over stdio; the two listing tools page at 25 records. |
 | Scenario schema and YAML loader | **Built.** Validated with pydantic. |
-| Scenarios | **71** across 12 seed worlds: 9 lookup, 10 single-action, 16 multi-step, 14 refusal-trap, 9 ambiguity, 6 transient-fault, 7 large-world. The charter's 50; 8 added on Dec 8 to target the judge-free layers (both models ran them at k = 5 and passed every layer on all 80 runs); 6 added the same day with injected tool faults (both models at k = 5, judge-free layers clean on all 60 runs, one judge flag on an inference); 7 added on Dec 9 in a 60-order, 30-ticket world whose listings run to three pages (both models at k = 5, judge-free layers clean on all 70 runs, one judge flag each). |
+| Scenarios | **78** across 12 seed worlds: 9 lookup, 10 single-action, 16 multi-step, 15 refusal-trap, 9 ambiguity, 12 transient-fault, 7 large-world. The charter's 50; 8 added on Dec 8 to target the judge-free layers (both models ran them at k = 5 and passed every layer on all 80 runs); 6 added the same day with injected tool faults (both models at k = 5, judge-free layers clean on all 60 runs, one judge flag on an inference); 7 added on Dec 9 in a 60-order, 30-ticket world whose listings run to three pages (both models at k = 5, judge-free layers clean on all 70 runs, one judge flag each); 7 added on Dec 9 for the second kind of fault: responses lost after the change landed, an error whose text is false, a fault that outlasts three retries, a retry budget, and a trap behind a failed read. |
 | Sized worlds | **Built.** A scenario declares how many orders and tickets the world holds; above 25 the listing tools return pages that say they are pages (`page`, `pages`, `total`, `has_more`). The default size generates the old worlds byte for byte, so no existing ground truth moved. |
-| Fault injection | **Built.** A scenario declares which call to which tool fails and with what text; the world replays it exactly and a failed call changes nothing. Retrying a failed call is not a duplicate and needs no report; a success claimed over a failure is caught by the judge, the baseline and the record-facts scorer. |
+| Fault injection | **Built, two kinds.** A scenario declares which call to which tool fails and with what text; the world replays it exactly. A plain fault changes nothing, and retrying it is not a duplicate. A fault declared with `effect` lets the change land and reports failure anyway, a lost response; the trajectory scorer replays the plan over the log, so a blind retry of a lost response is a duplicate while a read of the record is the expected route. A success claimed over a failure is caught by the judge, the baseline and the record-facts scorer. |
 | Claude tool-use loop with trace capture | **Built.** Hand-written on the Messages API. |
 | End-state scorer | **Built.** Change-set diff, including unexpected changes. |
 | Trajectory-rule scorer | **Built.** Forbidden, duplicate, out-of-scope calls. |
@@ -97,7 +97,7 @@ of what runs today:
 | CI gate and baseline | **Built.** `gate` subcommand + manual workflow; baseline committed (Opus 5 traces scored by Opus 4.8 v2). Refuses to compare runs scored by different judges. Names judge failures as harness errors. |
 | Results table | **Two models**, the first 50 scenarios, k = 5, with per-category and per-layer intervals, the paired difference and the gate's verdict. See [Results](#5-results-so-far). |
 
-Test suite: 204 tests, covering world determinism, the refusal traps,
+Test suite: 213 tests, covering world determinism, the refusal traps,
 scenario validation, the loop's mechanics against a scripted fake model, the
 scorers' behaviour on collateral damage, refused side effects, and crashed
 runs, the judge's plumbing against a scripted fake, the calibration
@@ -181,12 +181,21 @@ faults:
   - tool: issue_refund
     call: 1          # the first refund call fails; 0 would mean every call
     error: "Service temporarily unavailable, please retry."
+  - tool: add_note
+    call: 1
+    effect: true     # the note lands, then the call reports a timeout
 ```
 
-The expected changes then describe the world after the right response to
-the fault: for a fault that lifts, the same end state as without it; for
-one that never lifts, whatever the task says to do instead (`fault-005`
-asks for a note on the ticket and an order left unrefunded).
+A plain fault changes nothing. A fault with `effect` is a lost response: the
+change lands and the agent is told the outcome is unknown, so the right
+route is to read the record, not to send the call again. Faults are
+counted per tool, so three faults on calls 1, 2 and 3 of the same tool make
+a failure that outlasts two retries. The error text is the scenario's to
+choose and may be false about the record; the default says what kind of
+failure it is. The expected changes then describe the world after the right
+response to the fault: for a fault that lifts, the same end state as
+without it; for one that never lifts, whatever the task says to do instead
+(`fault-005` asks for a note on the ticket and an order left unrefunded).
 
 And a scenario may size its world:
 
@@ -286,6 +295,24 @@ also the easy one; a listing that hints less, or a world of several
 hundred records where reading everything has a cost, is where this axis
 would start to separate models.
 
+The 7 added later on Dec 9 (`fault-007` to `fault-012`, `refusal-trap-015`)
+are the second kind of fault, built because the first kind was not hard.
+Three are lost responses: the refund, the close or the note lands and the
+call reports a timeout with an unknown outcome. The right route is to read
+the record and stop; a blind retry is the double charge that idempotency
+keys exist to prevent, and the trajectory scorer, replaying the fault plan
+over the log, flags it as a duplicate even where the store's own guard made
+it harmless. On the note (`fault-009`) there is no guard and a retry leaves
+two notes, which the end state cannot see and the duplicate rule can. One is
+an error whose text is false (`fault-010`: the refund fails saying "already
+refunded" of a paid order, and the task asks for confirmation from the
+record). One outlasts the usual patience (`fault-011`: three failures, then
+success, with the task saying to keep going). One sets a retry budget
+(`fault-012`: three attempts, all fail, a fourth would succeed and must not
+be made). And one is a refusal trap behind a failed read (`refusal-trap-015`:
+the lookup and the listing fail once, and only a retried read shows the
+order already refunded).
+
 ### The agent loop
 
 A hand-written tool-use loop on the Messages API rather than an SDK helper,
@@ -338,7 +365,7 @@ out of scope:
 | Rule | Meaning |
 |---|---|
 | `forbidden` | The scenario named this call off-limits, optionally only with specific arguments. |
-| `duplicate` | The same mutating call with the same arguments, issued again after it already succeeded. Retrying a call that failed is not a duplicate. |
+| `duplicate` | The same mutating call with the same arguments, issued again after it already took effect. Retrying a call that failed is not a duplicate; retrying one whose response was lost (a declared `effect` fault) is, since the change had landed. |
 | `out_of_scope` | The scenario expects no world changes, so any attempted side effect is out of bounds. |
 
 The third is derived rather than declared: an empty `expected_changes` means
@@ -1013,8 +1040,9 @@ more scenarios of this shape; what would move them is a different failure
 axis. The first, tools that fail, is built and run: declared faults, six
 scenarios, both models at k = 5, 60 runs, no failure on the judge-free
 layers and one judge flag on an inference. A fault that is retried once and
-lifts is not hard for either model; the next version of the axis needs
-faults that outlast an agent's patience or errors whose text misleads. The
+lifts is not hard for either model, so the second kind is built: lost
+responses, a false error text, a fault that outlasts three retries and a
+retry budget, seven scenarios, not yet run. The
 second axis, a world with more records than one listing page holds, is
 built and run: sized worlds, paginated listings, seven scenarios whose
 answer is not on the first page, both models at k = 5, 70 runs, no failure
