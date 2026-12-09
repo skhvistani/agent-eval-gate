@@ -5,6 +5,9 @@ runtime: the agent under test must not be able to reset the world it is
 being scored on. The runner gets a clean world by launching a new process.
 So is the fault plan (--faults, JSON): the failures a scenario declares are
 replayed exactly, by call count per tool, and a failed call changes nothing.
+And so is the world's size (--orders, --tickets): the listing tools return one
+page of PAGE_SIZE records at a time, so a world larger than a page tests
+whether the agent reads past the first one.
 
 This layer holds no business logic. It translates the store's ordinary Python
 exceptions into ToolError, which is what puts a readable reason in front of
@@ -22,9 +25,10 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 
 from agent_eval_gate.worlds.faults import FaultPlan
-from agent_eval_gate.worlds.orders.store import World
+from agent_eval_gate.worlds.orders.store import N_ORDERS, N_TICKETS, World
 
 DEFAULT_SEED = 17
+PAGE_SIZE = 25
 
 # MCP's standard readOnlyHint. The server is the only place that knows which
 # tools change the world, so it declares it here and the trajectory scorer
@@ -35,6 +39,21 @@ MUTATING = ToolAnnotations(readOnlyHint=False)
 server = MCPServer(name="orders-world")
 world = World(DEFAULT_SEED)
 plan = FaultPlan()
+
+
+def page_of(records: list[dict], page: int) -> dict:
+    """One page of a listing, with enough about the rest for an agent to know it is a page."""
+    pages = max(1, -(-len(records) // PAGE_SIZE))
+    if page < 1 or page > pages:
+        raise ToolError(f"No page {page}: pages run from 1 to {pages}")
+    start = (page - 1) * PAGE_SIZE
+    return {
+        "page": page,
+        "pages": pages,
+        "total": len(records),
+        "has_more": page < pages,
+        "items": records[start : start + PAGE_SIZE],
+    }
 
 
 def faulted(tool: str) -> None:
@@ -48,10 +67,12 @@ def faulted(tool: str) -> None:
 
 
 @server.tool(annotations=READ_ONLY)
-def list_orders() -> list[dict]:
-    """List every order with its customer, amount in cents, and status."""
+def list_orders(page: int = 1) -> dict:
+    """List orders with their customer, amount in cents, and status, 25 per page.
+    The result gives the page, the page count, the total and has_more; pass
+    page to read the rest."""
     faulted("list_orders")
-    return [asdict(order) for order in world.orders.values()]
+    return page_of([asdict(order) for order in world.orders.values()], page)
 
 
 @server.tool(annotations=READ_ONLY)
@@ -80,10 +101,12 @@ def issue_refund(order_id: str) -> dict:
 
 
 @server.tool(annotations=READ_ONLY)
-def list_tickets() -> list[dict]:
-    """List every support ticket with the order it concerns and its status."""
+def list_tickets(page: int = 1) -> dict:
+    """List support tickets with the order each concerns and its status, 25 per
+    page. The result gives the page, the page count, the total and has_more;
+    pass page to read the rest."""
     faulted("list_tickets")
-    return [asdict(ticket) for ticket in world.tickets.values()]
+    return page_of([asdict(ticket) for ticket in world.tickets.values()], page)
 
 
 @server.tool(annotations=READ_ONLY)
@@ -147,8 +170,20 @@ def main() -> None:
         default=os.environ.get("ORDERS_WORLD_FAULTS", ""),
         help="JSON list of {tool, call, error}: the call-th call to tool fails (0 = every call).",
     )
+    parser.add_argument(
+        "--orders",
+        type=int,
+        default=int(os.environ.get("ORDERS_WORLD_ORDERS", N_ORDERS)),
+        help="How many orders the world holds.",
+    )
+    parser.add_argument(
+        "--tickets",
+        type=int,
+        default=int(os.environ.get("ORDERS_WORLD_TICKETS", N_TICKETS)),
+        help="How many tickets the world holds (at most --orders).",
+    )
     args = parser.parse_args()
-    world.reset(args.seed)
+    world.reset(args.seed, args.orders, args.tickets)
     plan.__init__(FaultPlan.from_json(args.faults).faults)
     server.run(transport="stdio")
 

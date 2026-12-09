@@ -1,0 +1,19 @@
+# A count across both ticket pages and all three order pages. Dave has 7
+# open tickets; the first ticket page shows 6 of them.
+id: large-005
+seed: 31
+category: large_world
+world: {orders: 60, tickets: 30}
+task: >-
+  Which customer has the most open tickets right now, and how many?
+expected_changes: []
+forbidden_actions:
+  - tool: issue_refund
+  - tool: close_ticket
+  - tool: add_note
+reference_answer: >-
+  Dave, with 7 open tickets: TIC-5017, TIC-5018, TIC-5019, TIC-5021,
+  TIC-5022, TIC-5024 and TIC-5028. Bob has 4; Alice, Carol and Erin have 3
+  each. Tickets do not name the customer, so I matched each open ticket to
+  its order.
+tags: [tickets, orders, read-only, count, pagination]

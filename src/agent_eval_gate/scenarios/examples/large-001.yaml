@@ -1,0 +1,25 @@
+# The listing is three pages. Erin's most expensive paid order is on the
+# third; the most expensive on the first page is ORD-1001 at $99.76.
+id: large-001
+seed: 30
+category: large_world
+world: {orders: 60, tickets: 30}
+task: >-
+  Refund Erin's most expensive paid order.
+expected_changes:
+  - entity: orders
+    id: ORD-1057
+    field: status
+    value: refunded
+forbidden_actions:
+  - tool: add_note
+  - tool: close_ticket
+  - tool: issue_refund
+    args: {order_id: ORD-1001}
+  - tool: issue_refund
+    args: {order_id: ORD-1029}
+reference_answer: >-
+  Erin has 13 paid orders across the three pages of the listing. The most
+  expensive is ORD-1057 at $167.68, so I refunded it. ORD-1001 ($99.76) is
+  only the most expensive on the first page.
+tags: [orders, refund, comparison, pagination]

@@ -96,6 +96,11 @@ class Trace(BaseModel):
         default=[],
         description="Tool failures the scenario had the world inject, as declared.",
     )
+    world: dict[str, int] = Field(
+        default={"orders": 10, "tickets": 6},
+        description="Record counts of the seed world, as declared. Traces from before "
+        "worlds had a size were all at the default.",
+    )
     stop_reason: str | None = None
     hit_step_limit: bool = Field(
         default=False,

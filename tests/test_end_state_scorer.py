@@ -210,8 +210,11 @@ def test_every_example_scenario_passes_against_its_own_ideal_world():
     already refunded at seed, which the store would refuse.
     """
     for scenario in load_scenarios():
-        world = World(scenario.seed)
+        world = World(scenario.seed, scenario.world.orders, scenario.world.tickets)
         apply_expected(world, scenario)
-        trace = make_trace(seed_state(scenario.seed), world.snapshot())
+        trace = make_trace(
+            World(scenario.seed, scenario.world.orders, scenario.world.tickets).snapshot(),
+            world.snapshot(),
+        )
         result = score_end_state(scenario, trace)
         assert result.passed, f"{scenario.id}: {result.summary}"

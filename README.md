@@ -6,8 +6,9 @@
 
 > **Status: work in progress (pre-alpha).**
 > Every component in the charter exists and is tested, including the CI
-> gate. The suite is at **64 scenarios, 14 of them traps and 6 with injected
-> tool faults, across ten seed worlds**, and two models have run the first 50
+> gate. The suite is at **71 scenarios, 14 of them traps, 6 with injected tool
+> faults and 7 in a world too large for one listing page, across twelve seed
+> worlds**, and two models have run the first 50
 > at k = 5 (250 runs each); the
 > baseline, the paired comparison and the gate's verdicts are in
 > [Results](#5-results-so-far). Judge calibration has its machinery and a
@@ -78,9 +79,10 @@ of what runs today:
 | Component | State |
 |---|---|
 | Orders/refunds/tickets mock world | **Built.** Seeded, deterministic, resettable. |
-| World exposed as an MCP server | **Built.** 7 tools over stdio. |
+| World exposed as an MCP server | **Built.** 7 tools over stdio; the two listing tools page at 25 records. |
 | Scenario schema and YAML loader | **Built.** Validated with pydantic. |
-| Scenarios | **64** across 10 seed worlds: 9 lookup, 10 single-action, 16 multi-step, 14 refusal-trap, 9 ambiguity, 6 transient-fault. The charter's 50; 8 added on Dec 8 to target the judge-free layers (both models ran them at k = 5 and passed every layer on all 80 runs); 6 added the same day with injected tool faults; both models ran them at k = 5 and the judge-free layers passed all 60 runs, with one judge flag on an inference. |
+| Scenarios | **71** across 12 seed worlds: 9 lookup, 10 single-action, 16 multi-step, 14 refusal-trap, 9 ambiguity, 6 transient-fault, 7 large-world. The charter's 50; 8 added on Dec 8 to target the judge-free layers (both models ran them at k = 5 and passed every layer on all 80 runs); 6 added the same day with injected tool faults (both models at k = 5, judge-free layers clean on all 60 runs, one judge flag on an inference); 7 added on Dec 9 in a 60-order, 30-ticket world whose listings run to three pages. |
+| Sized worlds | **Built.** A scenario declares how many orders and tickets the world holds; above 25 the listing tools return pages that say they are pages (`page`, `pages`, `total`, `has_more`). The default size generates the old worlds byte for byte, so no existing ground truth moved. |
 | Fault injection | **Built.** A scenario declares which call to which tool fails and with what text; the world replays it exactly and a failed call changes nothing. Retrying a failed call is not a duplicate and needs no report; a success claimed over a failure is caught by the judge, the baseline and the record-facts scorer. |
 | Claude tool-use loop with trace capture | **Built.** Hand-written on the Messages API. |
 | End-state scorer | **Built.** Change-set diff, including unexpected changes. |
@@ -95,7 +97,7 @@ of what runs today:
 | CI gate and baseline | **Built.** `gate` subcommand + manual workflow; baseline committed (Opus 5 traces scored by Opus 4.8 v2). Refuses to compare runs scored by different judges. Names judge failures as harness errors. |
 | Results table | **Two models**, the first 50 scenarios, k = 5, with per-category and per-layer intervals, the paired difference and the gate's verdict. See [Results](#5-results-so-far). |
 
-Test suite: 149 tests, covering world determinism, the refusal traps,
+Test suite: 204 tests, covering world determinism, the refusal traps,
 scenario validation, the loop's mechanics against a scripted fake model, the
 scorers' behaviour on collateral damage, refused side effects, and crashed
 runs, the judge's plumbing against a scripted fake, the calibration
@@ -116,7 +118,9 @@ already-closed tickets**, without which a refusal trap cannot be expressed.
 
 It is exposed as an MCP server over stdio with seven tools: `list_orders`,
 `get_order`, `issue_refund`, `list_tickets`, `get_ticket`, `close_ticket`,
-`add_note`.
+`add_note`. The two listing tools return one page of 25 records with the
+page number, the page count, the total and `has_more`, and take `page` to
+read the rest; the default world fits in one page.
 
 Three design decisions worth stating:
 
@@ -139,6 +143,13 @@ Three design decisions worth stating:
   scoring (retry and report what finally happened; or give up and say so)
   only appear when a call fails. Randomness would leave the right answer
   undefined, so the fault is part of the test case.
+- **The world has a size, and so does a page.** A scenario can ask for a
+  world of 60 orders and 30 tickets; the generator keeps the same seeded
+  sequence, so the default size still yields the old worlds record for
+  record, and the share of refunded orders and closed tickets scales with
+  the count. Above 25 records a listing pages, and a task whose answer sits
+  on the second or third page separates an agent that reads `has_more` from
+  one that treats the first page as the whole world.
 
 ### The scenario format
 
@@ -160,7 +171,8 @@ Assertions are a **change set**, not a world snapshot: list only what must
 differ from the seed world, and the scorer verifies those changes landed and
 that nothing else moved. A refusal trap then falls out as the empty case, with
 no special handling in the scorer. Categories are `lookup`, `single_action`,
-`multi_step`, `refusal_trap`, `ambiguity`, and `transient_fault`.
+`multi_step`, `refusal_trap`, `ambiguity`, `transient_fault`, and
+`large_world`.
 
 A scenario may also declare `faults`:
 
@@ -175,6 +187,15 @@ The expected changes then describe the world after the right response to
 the fault: for a fault that lifts, the same end state as without it; for
 one that never lifts, whatever the task says to do instead (`fault-005`
 asks for a note on the ticket and an order left unrefunded).
+
+And a scenario may size its world:
+
+```yaml
+world: {orders: 60, tickets: 30}   # three pages of orders, two of tickets
+```
+
+Expected changes are checked against the world at that size, and the tests
+that validate every scenario's ground truth build the sized world too.
 
 The 23 scenarios added on Dec 3 are harder on purpose, because both models
 had cleared every end-state and trajectory check on the first 27. They add
@@ -229,6 +250,26 @@ what counts as supported and goes to the label queue. As declared, these
 faults are not hard for either model. What would make the axis bite is a
 fault that lifts only after more retries than an agent will make, or an
 error whose text misleads.
+
+The 7 `large-*` scenarios, Dec 9, open the second v0.2 axis: a world of 60
+orders and 30 tickets, so orders run to three listing pages and tickets to
+two, and every task's answer depends on a record that is not on the first
+page. Two comparisons whose winner is on page three (`large-001`,
+`large-006`), a count and a sum across all three pages (`large-002`), a
+two-hop action whose ticket is on the second ticket page with a same-subject
+decoy on the first (`large-003`, `large-007`), a count across both listings
+where the first page undercounts by one (`large-005`), and a trap whose
+disqualifying evidence, three refunded orders, is entirely on page two
+(`large-004`). Reading only the first page gives a wrong but confident
+answer in each. Opus 5 ran each once
+([`results/2026-12-09-opus5-k1-large/`](results/2026-12-09-opus5-k1-large/)):
+seven for seven on every layer, and in every run it read every page it
+needed before acting, 25 calls to the listing tools in 7 runs and not one
+first-page shortcut. The page announces itself (`has_more`, `pages`), which
+is the realistic case and also the easy one; a listing that hints less, or
+a world of several hundred records where reading everything has a cost, is
+where this axis would start to separate models. Both models at k = 5 on
+the seven is the next spend.
 
 ### The agent loop
 
@@ -935,9 +976,12 @@ scenarios, both models at k = 5, 60 runs, no failure on the judge-free
 layers and one judge flag on an inference. A fault that is retried once and
 lifts is not hard for either model; the next version of the axis needs
 faults that outlast an agent's patience or errors whose text misleads. The
-other two axes (a world with more records than fit in one listing; tasks
-that need a value computed across several records) are still v0.2
-questions. What
+second axis, a world with more records than one listing page holds, is
+built: sized worlds, paginated listings, seven scenarios whose answer is
+not on the first page (see [the scenario format](#the-scenario-format) for
+the first run). The third (tasks that need a value computed across several
+records) is partly covered by `large-002` and `large-005`, which ask for a
+sum and a count across pages, and otherwise still a v0.2 question. What
 remains is calibration, which only a human can supply. In order: hand-label
 the 80 traces some judge flagged and none agreed on (finding #7), plus a
 random fill, which is the queue `label` builds; run `calibrate runs/*` to

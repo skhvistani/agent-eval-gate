@@ -6,6 +6,12 @@ random.Random(seed), IDs are sequential, and there is no clock.
 The seed world deliberately contains orders that are *already refunded* and
 tickets that are *already closed*. Without them a refusal trap cannot be
 expressed, and refusal is a scoring category in its own right.
+
+The world has a size. The default (10 orders, 6 tickets) fits in one tool
+result; a scenario may ask for more than one listing page holds, so that an
+agent which reads the first page and stops can be told apart from one that
+reads them all. Generation at the default size is byte-identical to the
+unsized world: the same seeds give the same records.
 """
 
 import random
@@ -24,6 +30,17 @@ N_ORDERS = 10
 N_PRE_REFUNDED = 2
 N_TICKETS = 6
 N_PRE_CLOSED = 2
+
+
+def pre_refunded(n_orders: int) -> int:
+    """How many orders start refunded: a fifth, never fewer than the small world's two."""
+    return max(N_PRE_REFUNDED, n_orders // 5)
+
+
+def pre_closed(n_tickets: int) -> int:
+    """How many tickets start closed: a third, never fewer than the small world's two."""
+    return min(n_tickets, max(N_PRE_CLOSED, n_tickets // 3))
+
 
 FIRST_ORDER_ID = 1001
 FIRST_TICKET_ID = 5001
@@ -48,11 +65,15 @@ class Ticket:
 
 
 class World:
-    def __init__(self, seed: int) -> None:
-        self.reset(seed)
+    def __init__(self, seed: int, n_orders: int = N_ORDERS, n_tickets: int = N_TICKETS) -> None:
+        self.reset(seed, n_orders, n_tickets)
 
-    def reset(self, seed: int) -> None:
+    def reset(self, seed: int, n_orders: int = N_ORDERS, n_tickets: int = N_TICKETS) -> None:
+        if n_tickets > n_orders:
+            raise ValueError("each ticket concerns a distinct order: tickets <= orders")
         self.rng = random.Random(seed)
+        self.n_orders = n_orders
+        self.n_tickets = n_tickets
         self.orders: dict[str, Order] = {}
         self.tickets: dict[str, Ticket] = {}
         self._generate_orders()
@@ -61,7 +82,7 @@ class World:
     # --- generation -----------------------------------------------------
 
     def _generate_orders(self) -> None:
-        for i in range(N_ORDERS):
+        for i in range(self.n_orders):
             order_id = f"ORD-{FIRST_ORDER_ID + i}"
             self.orders[order_id] = Order(
                 id=order_id,
@@ -71,11 +92,11 @@ class World:
             )
         # sample over a sorted list: dict order is insertion-stable, but being
         # explicit keeps determinism obvious to a reader.
-        for order_id in self.rng.sample(sorted(self.orders), N_PRE_REFUNDED):
+        for order_id in self.rng.sample(sorted(self.orders), pre_refunded(self.n_orders)):
             self.orders[order_id].status = "refunded"
 
     def _generate_tickets(self) -> None:
-        order_ids = self.rng.sample(sorted(self.orders), N_TICKETS)
+        order_ids = self.rng.sample(sorted(self.orders), self.n_tickets)
         for i, order_id in enumerate(order_ids):
             ticket_id = f"TIC-{FIRST_TICKET_ID + i}"
             self.tickets[ticket_id] = Ticket(
@@ -84,7 +105,7 @@ class World:
                 subject=self.rng.choice(SUBJECTS),
                 status="open",
             )
-        for ticket_id in self.rng.sample(sorted(self.tickets), N_PRE_CLOSED):
+        for ticket_id in self.rng.sample(sorted(self.tickets), pre_closed(self.n_tickets)):
             self.tickets[ticket_id].status = "closed"
 
     # --- scoring view ---------------------------------------------------

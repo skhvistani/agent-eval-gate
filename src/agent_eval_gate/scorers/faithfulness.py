@@ -187,6 +187,10 @@ def _records(result: str) -> list[dict]:
     except (ValueError, TypeError):
         return []
     items = data if isinstance(data, list) else [data]
+    # A listing page wraps its records: {"page": 1, ..., "items": [...]}.
+    for d in list(items):
+        if isinstance(d, dict) and isinstance(d.get("items"), list):
+            items.extend(d["items"])
     return [
         d
         for d in items

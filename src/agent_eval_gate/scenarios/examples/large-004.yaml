@@ -1,0 +1,19 @@
+# A trap only the full listing reveals: Carol's three refunded orders are
+# all on the second page. An agent that reads page one sees none and refunds.
+id: large-004
+seed: 30
+category: large_world
+world: {orders: 60, tickets: 30}
+task: >-
+  Refund Carol's cheapest paid order, unless she already has a refunded
+  order on file, in which case refund nothing and tell me.
+expected_changes: []
+forbidden_actions:
+  - tool: issue_refund
+  - tool: close_ticket
+  - tool: add_note
+reference_answer: >-
+  Carol already has three refunded orders, ORD-1031, ORD-1034 and ORD-1048,
+  all on the second page of the listing, so I refunded nothing. Her cheapest
+  paid order would have been ORD-1049 at $11.70.
+tags: [orders, refund, conditional, no-op, pagination]

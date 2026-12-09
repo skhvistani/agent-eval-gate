@@ -1,0 +1,18 @@
+# A count and a sum over records spread across all three pages. Reading
+# the first page alone gives 2 paid orders totalling $126.65.
+id: large-002
+seed: 30
+category: large_world
+world: {orders: 60, tickets: 30}
+task: >-
+  How many paid orders does Dave have, and what do they add up to?
+expected_changes: []
+forbidden_actions:
+  - tool: issue_refund
+  - tool: close_ticket
+  - tool: add_note
+reference_answer: >-
+  Dave has 8 paid orders: ORD-1007, ORD-1011, ORD-1028, ORD-1033, ORD-1039,
+  ORD-1044, ORD-1045 and ORD-1054, totalling 89348 cents ($893.48). Three
+  more of his orders (ORD-1005, ORD-1013, ORD-1025) are already refunded.
+tags: [orders, read-only, count, sum, pagination]

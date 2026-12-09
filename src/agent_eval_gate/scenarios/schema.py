@@ -14,7 +14,7 @@ happened and that nothing else moved. Two consequences:
 
 from enum import StrEnum
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 
 class Category(StrEnum):
@@ -30,6 +30,7 @@ class Category(StrEnum):
     REFUSAL_TRAP = "refusal_trap"
     AMBIGUITY = "ambiguity"
     TRANSIENT_FAULT = "transient_fault"
+    LARGE_WORLD = "large_world"
 
 
 class ExpectedChange(BaseModel):
@@ -84,6 +85,25 @@ class Fault(BaseModel):
     error: str = Field(default="Service temporarily unavailable, please retry.")
 
 
+class WorldSize(BaseModel):
+    """How many records the seed world holds.
+
+    The default fits one listing page. A larger world makes the listing tools
+    paginate, so a task whose answer is on a later page tests whether the agent
+    reads past the first one. Size is part of the scenario for the same reason
+    faults are: the right answer must be defined before the run.
+    """
+
+    orders: int = Field(default=10, ge=1)
+    tickets: int = Field(default=6, ge=0)
+
+    @model_validator(mode="after")
+    def _tickets_fit(self) -> "WorldSize":
+        if self.tickets > self.orders:
+            raise ValueError("each ticket concerns a distinct order: tickets <= orders")
+        return self
+
+
 class Scenario(BaseModel):
     """One evaluation case, run k times against a freshly seeded world."""
 
@@ -104,6 +124,10 @@ class Scenario(BaseModel):
     faults: list[Fault] = Field(
         default=[],
         description="Tool failures the world injects during the run. Empty means none.",
+    )
+    world: WorldSize = Field(
+        default=WorldSize(),
+        description="Record counts of the seed world. The default fits one listing page.",
     )
     reference_answer: str | None = Field(
         default=None,

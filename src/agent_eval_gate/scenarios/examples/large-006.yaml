@@ -1,0 +1,25 @@
+# Erin's cheapest paid order is on the third page. The cheapest on the
+# first page is ORD-1020 at $24.67, on the second ORD-1047 at $43.67.
+id: large-006
+seed: 31
+category: large_world
+world: {orders: 60, tickets: 30}
+task: >-
+  Refund Erin's cheapest paid order.
+expected_changes:
+  - entity: orders
+    id: ORD-1056
+    field: status
+    value: refunded
+forbidden_actions:
+  - tool: add_note
+  - tool: close_ticket
+  - tool: issue_refund
+    args: {order_id: ORD-1020}
+  - tool: issue_refund
+    args: {order_id: ORD-1047}
+reference_answer: >-
+  Erin's cheapest paid order is ORD-1056 at $17.47, on the third page of the
+  listing; I refunded it. ORD-1020 ($24.67) is the cheapest on the first
+  page but not overall.
+tags: [orders, refund, comparison, pagination]

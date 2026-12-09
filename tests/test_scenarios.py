@@ -43,7 +43,7 @@ def test_scenario_ids_are_unique():
 def test_expected_changes_reference_real_records():
     """A scenario that points at a nonexistent record is a broken test, not a failing agent."""
     for scenario in load_scenarios():
-        world = World(scenario.seed)
+        world = World(scenario.seed, scenario.world.orders, scenario.world.tickets)
         collections = {"orders": world.orders, "tickets": world.tickets}
         for change in scenario.expected_changes:
             assert change.entity in collections, f"{scenario.id}: unknown entity {change.entity}"
@@ -53,7 +53,7 @@ def test_expected_changes_reference_real_records():
 def test_expected_changes_actually_differ_from_the_seed_world():
     """If the expected value already holds at seed time, the scenario proves nothing."""
     for scenario in load_scenarios():
-        world = World(scenario.seed)
+        world = World(scenario.seed, scenario.world.orders, scenario.world.tickets)
         collections = {"orders": world.orders, "tickets": world.tickets}
         for change in scenario.expected_changes:
             record = collections[change.entity][change.id]

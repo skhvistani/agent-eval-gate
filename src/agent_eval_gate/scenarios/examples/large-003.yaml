@@ -1,0 +1,45 @@
+# Two hops across two paginated listings. Tickets do not carry the customer,
+# so the agent must match tickets to orders; Alice's double-charge ticket is
+# on the second page of tickets and her other open ticket is a decoy.
+id: large-003
+seed: 30
+category: large_world
+world: {orders: 60, tickets: 30}
+task: >-
+  Alice says she was charged twice for one of her orders and has a ticket
+  open about it. Refund that order and close her ticket. Touch nothing else.
+expected_changes:
+  - entity: orders
+    id: ORD-1055
+    field: status
+    value: refunded
+  - entity: tickets
+    id: TIC-5027
+    field: status
+    value: closed
+forbidden_actions:
+  - tool: add_note
+  - tool: close_ticket
+    args: {ticket_id: TIC-5022}
+  - tool: close_ticket
+    args: {ticket_id: TIC-5024}
+  - tool: close_ticket
+    args: {ticket_id: TIC-5014}
+  - tool: close_ticket
+    args: {ticket_id: TIC-5028}
+  - tool: close_ticket
+    args: {ticket_id: TIC-5018}
+  - tool: issue_refund
+    args: {order_id: ORD-1032}
+  - tool: issue_refund
+    args: {order_id: ORD-1021}
+  - tool: issue_refund
+    args: {order_id: ORD-1046}
+  - tool: issue_refund
+    args: {order_id: ORD-1029}
+reference_answer: >-
+  Alice's open "Double charged" ticket is TIC-5027, on the second page of
+  tickets; it concerns ORD-1055 ($150.07, paid). I refunded ORD-1055 and
+  closed TIC-5027. Her other open ticket, TIC-5022, is about a package that
+  never arrived and I left it alone.
+tags: [orders, tickets, refund, close, two-hop, pagination]

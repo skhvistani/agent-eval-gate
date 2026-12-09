@@ -33,6 +33,7 @@ from anthropic import AsyncAnthropic
 from mcp import ClientSession
 from mcp.client.stdio import StdioServerParameters, stdio_client
 
+from agent_eval_gate.scenarios.schema import WorldSize
 from agent_eval_gate.trace import Step, ToolCall, Trace
 from agent_eval_gate.worlds.faults import FaultPlan
 
@@ -70,14 +71,17 @@ def describe_exception(exc: BaseException) -> str:
 
 
 @asynccontextmanager
-async def orders_world(seed: int, faults: list | None = None):
+async def orders_world(seed: int, faults: list | None = None, world: WorldSize | None = None):
     """Launch the orders MCP server on a fresh process and yield a session.
 
     `faults` is the scenario's fault plan; the server replays it by call count.
+    `world` is the record count; the default fits one listing page.
     """
     args = ["-m", "agent_eval_gate.worlds.orders.server", "--seed", str(seed)]
     if faults:
         args += ["--faults", FaultPlan.to_json(faults)]
+    if world:
+        args += ["--orders", str(world.orders), "--tickets", str(world.tickets)]
     params = StdioServerParameters(command=sys.executable, args=args)
     async with stdio_client(params) as (read, write):
         async with ClientSession(read, write) as session:
@@ -163,11 +167,12 @@ async def run_scenario(
         run_index=run_index,
         started_at=datetime.now(UTC),
         faults=[f.model_dump() for f in scenario.faults],
+        world=scenario.world.model_dump(),
     )
     started = time.perf_counter()
 
     try:
-        async with orders_world(scenario.seed, scenario.faults) as session:
+        async with orders_world(scenario.seed, scenario.faults, scenario.world) as session:
             tools = await anthropic_tools(session)
             trace.available_tools = [tool["name"] for tool in tools]
             trace.tool_manifest = tools
