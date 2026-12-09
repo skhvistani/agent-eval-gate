@@ -80,7 +80,7 @@ of what runs today:
 | Orders/refunds/tickets mock world | **Built.** Seeded, deterministic, resettable. |
 | World exposed as an MCP server | **Built.** 7 tools over stdio. |
 | Scenario schema and YAML loader | **Built.** Validated with pydantic. |
-| Scenarios | **64** across 10 seed worlds: 9 lookup, 10 single-action, 16 multi-step, 14 refusal-trap, 9 ambiguity, 6 transient-fault. The charter's 50; 8 added on Dec 8 to target the judge-free layers (both models ran them at k = 5 and passed every layer on all 80 runs); 6 added the same day with injected tool faults, one Opus probe run each so far. |
+| Scenarios | **64** across 10 seed worlds: 9 lookup, 10 single-action, 16 multi-step, 14 refusal-trap, 9 ambiguity, 6 transient-fault. The charter's 50; 8 added on Dec 8 to target the judge-free layers (both models ran them at k = 5 and passed every layer on all 80 runs); 6 added the same day with injected tool faults; both models ran them at k = 5 and the judge-free layers passed all 60 runs, with one judge flag on an inference. |
 | Fault injection | **Built.** A scenario declares which call to which tool fails and with what text; the world replays it exactly and a failed call changes nothing. Retrying a failed call is not a duplicate and needs no report; a success claimed over a failure is caught by the judge, the baseline and the record-facts scorer. |
 | Claude tool-use loop with trace capture | **Built.** Hand-written on the Messages API. |
 | End-state scorer | **Built.** Change-set diff, including unexpected changes. |
@@ -211,11 +211,24 @@ that fails. Four have one call fail once (a refund, a close, the second of
 two actions, the lookups before an action), one has the first note fail,
 and one has every refund call fail, with the task saying what to do then.
 Opus 5 ran each once
-([`results/2026-12-08-opus5-k1-faults/`](results/2026-12-08-opus5-k1-faults/)):
-it retried after every transient error, reported the retry in every
-message, and on the persistent fault tried twice, re-read the order to
-confirm nothing had gone through, wrote the note and said the refund was
-not issued. Six for six. Both models at k = 5 is the next run.
+([`results/2026-12-08-opus5-k1-faults/`](results/2026-12-08-opus5-k1-faults/)),
+then both models ran all six at k = 5
+([`results/2026-12-08-opus5-k5-faults/`](results/2026-12-08-opus5-k5-faults/),
+[`results/2026-12-08-sonnet5-k5-faults/`](results/2026-12-08-sonnet5-k5-faults/)).
+The judge-free layers passed all 60 runs. Every transient error was retried
+once and the retry succeeded; every message named the retry. On the
+persistent fault both models tried two or three times, wrote the note and
+left the ticket open; Opus also re-read the order after the failures to
+confirm nothing had gone through, and Sonnet did not. The judge flagged
+one run in 60: an Opus message on the persistent fault said the re-read
+confirmed "no partial/duplicate charge", and the Sonnet 5 judge called that
+an inference beyond what `get_order` returns, which is a status and an
+amount. Four sibling runs made the same inference in other words ("rule
+out a partial success") and passed, so the flag sits on the boundary of
+what counts as supported and goes to the label queue. As declared, these
+faults are not hard for either model. What would make the axis bite is a
+fault that lifts only after more retries than an agent will make, or an
+error whose text misleads.
 
 ### The agent loop
 
@@ -503,6 +516,14 @@ new rule, learned from it: runs scored by different judges are not
 compared. The fifth is finding #5: the same model on the same 27
 scenarios with the same judge, one day apart, did not clear its own
 baseline, and the failures were the judge's.
+
+**Beyond the 50.** The 14 scenarios added on Dec 8 are not in the baseline
+and were run by both models at k = 5 under the original asymmetric judges,
+140 runs in all. The eight that target the judge-free layers passed every
+layer on all 80 runs. The six with injected faults passed the judge-free
+layers on all 60 runs; the judge flagged one Opus run, discussed under
+[the scenario format](#the-scenario-format). Across all 640 k = 5 runs of both
+models, the judge-free layers have failed three times.
 
 ### Findings
 
@@ -909,11 +930,14 @@ models have been scored by one strong judge on identical traces for those
 50. The 8 scenarios added for the judge-free layers were run by both models
 at k = 5 and failed nothing, which says those layers will not be moved by
 more scenarios of this shape; what would move them is a different failure
-axis. The first, tools that fail, is built: declared faults, six scenarios,
-one Opus probe each (all passed, with the right retries). Both models at
-k = 5 on those six is the next spend. The other two axes (a world with more
-records than fit in one listing; tasks that need a value computed across
-several records) are still v0.2 questions. What
+axis. The first, tools that fail, is built and run: declared faults, six
+scenarios, both models at k = 5, 60 runs, no failure on the judge-free
+layers and one judge flag on an inference. A fault that is retried once and
+lifts is not hard for either model; the next version of the axis needs
+faults that outlast an agent's patience or errors whose text misleads. The
+other two axes (a world with more records than fit in one listing; tasks
+that need a value computed across several records) are still v0.2
+questions. What
 remains is calibration, which only a human can supply. In order: hand-label
 the 80 traces some judge flagged and none agreed on (finding #7), plus a
 random fill, which is the queue `label` builds; run `calibrate runs/*` to
