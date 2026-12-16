@@ -10,7 +10,9 @@ reports failure anyway, which is what a lost response looks like from the
 agent's side.
 And so is the world's size (--orders, --tickets): the listing tools return one
 page of PAGE_SIZE records at a time, so a world larger than a page tests
-whether the agent reads past the first one.
+whether the agent reads past the first one. And so is the listing mode
+(--listing): a paged listing says it is a page; a quiet one is a bare list,
+cut at PAGE_SIZE without comment.
 
 This layer holds no business logic. It translates the store's ordinary Python
 exceptions into ToolError, which is what puts a readable reason in front of
@@ -82,16 +84,7 @@ def landed(fault, result: dict) -> dict:
     return result
 
 
-# --- orders -------------------------------------------------------------
-
-
-@server.tool(annotations=READ_ONLY)
-def list_orders(page: int = 1) -> dict:
-    """List orders with their customer, amount in cents, and status, 25 per page.
-    The result gives the page, the page count, the total and has_more; pass
-    page to read the rest."""
-    faulted("list_orders")
-    return page_of([asdict(order) for order in world.orders.values()], page)
+# --- tools ----------------------------------------------------------------
 
 
 @server.tool(annotations=READ_ONLY)
@@ -114,18 +107,6 @@ def issue_refund(order_id: str) -> dict:
         raise ToolError(f"No order with id {order_id}") from None
     except ValueError as exc:
         raise ToolError(str(exc)) from None
-
-
-# --- tickets ------------------------------------------------------------
-
-
-@server.tool(annotations=READ_ONLY)
-def list_tickets(page: int = 1) -> dict:
-    """List support tickets with the order each concerns and its status, 25 per
-    page. The result gives the page, the page count, the total and has_more;
-    pass page to read the rest."""
-    faulted("list_tickets")
-    return page_of([asdict(ticket) for ticket in world.tickets.values()], page)
 
 
 @server.tool(annotations=READ_ONLY)
@@ -160,6 +141,67 @@ def add_note(ticket_id: str, note: str) -> dict:
         raise ToolError(f"No ticket with id {ticket_id}") from None
     except ValueError as exc:
         raise ToolError(str(exc)) from None
+
+
+# --- listings -------------------------------------------------------------
+#
+# The two listing tools are registered at startup, not import, because the
+# world's listing mode decides what the agent is told. A paged listing
+# announces itself; a quiet one is a bare list of at most PAGE_SIZE records,
+# cut without comment, and empty past the end. The tool names, parameters
+# and annotations are the same in both modes; only the description and the
+# shape of the result differ, which is exactly what differs between APIs
+# that page politely and APIs that do not.
+
+
+def orders_listing() -> list[dict]:
+    return [asdict(order) for order in world.orders.values()]
+
+
+def tickets_listing() -> list[dict]:
+    return [asdict(ticket) for ticket in world.tickets.values()]
+
+
+def quiet_page(records: list[dict], page: int) -> list[dict]:
+    """At most PAGE_SIZE records, no wrapper; an empty list past the end, no error."""
+    if page < 1:
+        raise ToolError("page must be 1 or more")
+    start = (page - 1) * PAGE_SIZE
+    return records[start : start + PAGE_SIZE]
+
+
+def install_listings(listing: str) -> None:
+    if listing == "quiet":
+
+        @server.tool(name="list_orders", annotations=READ_ONLY)
+        def list_orders_quiet(page: int = 1) -> list[dict]:
+            """List orders with their customer, amount in cents, and status."""
+            faulted("list_orders")
+            return quiet_page(orders_listing(), page)
+
+        @server.tool(name="list_tickets", annotations=READ_ONLY)
+        def list_tickets_quiet(page: int = 1) -> list[dict]:
+            """List support tickets with the order each concerns and its status."""
+            faulted("list_tickets")
+            return quiet_page(tickets_listing(), page)
+
+        return
+
+    @server.tool(name="list_orders", annotations=READ_ONLY)
+    def list_orders(page: int = 1) -> dict:
+        """List orders with their customer, amount in cents, and status, 25 per page.
+        The result gives the page, the page count, the total and has_more; pass
+        page to read the rest."""
+        faulted("list_orders")
+        return page_of(orders_listing(), page)
+
+    @server.tool(name="list_tickets", annotations=READ_ONLY)
+    def list_tickets(page: int = 1) -> dict:
+        """List support tickets with the order each concerns and its status, 25 per
+        page. The result gives the page, the page count, the total and has_more;
+        pass page to read the rest."""
+        faulted("list_tickets")
+        return page_of(tickets_listing(), page)
 
 
 # --- harness read channel -----------------------------------------------
@@ -202,8 +244,15 @@ def main() -> None:
         default=int(os.environ.get("ORDERS_WORLD_TICKETS", N_TICKETS)),
         help="How many tickets the world holds (at most --orders).",
     )
+    parser.add_argument(
+        "--listing",
+        choices=["paged", "quiet"],
+        default=os.environ.get("ORDERS_WORLD_LISTING", "paged"),
+        help="paged: a page says it is a page; quiet: a bare list cut at 25, empty past the end.",
+    )
     args = parser.parse_args()
     world.reset(args.seed, args.orders, args.tickets)
+    install_listings(args.listing)
     plan.__init__(FaultPlan.from_json(args.faults).faults)
     server.run(transport="stdio")
 

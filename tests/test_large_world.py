@@ -59,6 +59,7 @@ async def running_server(seed: int, size: WorldSize | None = None):
     args = ["-m", "agent_eval_gate.worlds.orders.server", "--seed", str(seed)]
     if size:
         args += ["--orders", str(size.orders), "--tickets", str(size.tickets)]
+        args += ["--listing", size.listing]
     params = StdioServerParameters(command=sys.executable, args=args)
     async with stdio_client(params) as (read, write):
         async with ClientSession(read, write) as session:
@@ -68,6 +69,10 @@ async def running_server(seed: int, size: WorldSize | None = None):
 
 def payload(result) -> dict:
     return json.loads(result.content[0].text)
+
+
+def items(result) -> list[dict]:
+    return [json.loads(block.text) for block in result.content if hasattr(block, "text")]
 
 
 @pytest.mark.anyio
@@ -99,6 +104,31 @@ async def test_large_world_pages_and_says_so():
         assert beyond.is_error and "pages run from 1 to 3" in beyond.content[0].text
 
 
+@pytest.mark.anyio
+async def test_quiet_listing_is_a_bare_list_cut_without_comment():
+    size = WorldSize(orders=60, tickets=30, listing="quiet")
+    async with running_server(30, size) as session:
+        tools = {t.name: t for t in (await session.list_tools()).tools}
+        assert "page" not in tools["list_orders"].description.lower()
+        assert "page" in tools["list_orders"].input_schema["properties"], "the only hint"
+        assert tools["list_orders"].annotations.read_only_hint is True
+        # MCP returns a list as one content block per item: no wrapper anywhere.
+        first = items(await session.call_tool("list_orders", {}))
+        assert len(first) == PAGE_SIZE and first[0]["id"] == "ORD-1001"
+        assert all(set(o) == {"id", "customer", "amount", "status"} for o in first)
+        last = items(await session.call_tool("list_orders", {"page": 3}))
+        assert len(last) == 10 and last[-1]["id"] == "ORD-1060"
+        beyond = await session.call_tool("list_orders", {"page": 4})
+        assert not beyond.is_error and items(beyond) == [], "no error past the end"
+        assert len(items(await session.call_tool("list_tickets", {"page": 2}))) == 5
+
+
+@pytest.mark.anyio
+async def test_quiet_listing_of_a_small_world_is_the_whole_world():
+    async with running_server(17, WorldSize(listing="quiet")) as session:
+        assert len(items(await session.call_tool("list_orders", {}))) == 10
+
+
 # --- scenarios and traces -------------------------------------------------
 
 
@@ -106,7 +136,12 @@ def test_large_world_scenarios_do_not_fit_one_page():
     large = [s for s in load_scenarios() if s.category is Category.LARGE_WORLD]
     assert len(large) >= 6
     assert all(s.world.orders > PAGE_SIZE for s in large), "a large world must page"
-    others = [s for s in load_scenarios() if s.category is not Category.LARGE_WORLD]
+    assert any(s.world.listing == "quiet" for s in large), "no scenario has a quiet listing"
+    others = [
+        s
+        for s in load_scenarios()
+        if s.category is not Category.LARGE_WORLD and "pagination" not in s.tags
+    ]
     assert all(s.world == WorldSize() for s in others), "every other scenario is at the default"
 
 
@@ -114,7 +149,8 @@ def test_trace_records_the_declared_size_and_defaults_for_old_traces():
     from datetime import UTC, datetime
 
     old = Trace(scenario_id="x", seed=17, model="m", started_at=datetime.now(UTC))
-    assert old.world == {"orders": 10, "tickets": 6}
+    assert old.world == {"orders": 10, "tickets": 6, "listing": "paged"}
+    assert WorldSize().listing == "paged"
 
 
 def test_record_index_reads_records_inside_a_page():
@@ -133,3 +169,25 @@ def test_record_index_reads_records_inside_a_page():
         steps=[Step(index=0, tool_calls=[call])],
     )
     assert record_index(trace)["ORD-1001"]["customer"] == "erin"
+
+
+def test_record_index_reads_a_quiet_listing_joined_from_content_blocks():
+    """The adapter joins MCP content blocks with newlines, so a bare list arrives
+    as concatenated objects. Every trace before Dec 9 has listings in this shape."""
+    from datetime import UTC, datetime
+
+    joined = "\n".join(
+        json.dumps({"id": f"ORD-{n}", "customer": "dave", "amount": n, "status": "paid"}, indent=2)
+        for n in (1001, 1002)
+    )
+    call = ToolCall(
+        id="t1", name="list_orders", arguments={}, result=joined, is_error=False, latency_ms=1
+    )
+    trace = Trace(
+        scenario_id="x",
+        seed=31,
+        model="m",
+        started_at=datetime.now(UTC),
+        steps=[Step(index=0, tool_calls=[call])],
+    )
+    assert set(record_index(trace)) == {"ORD-1001", "ORD-1002"}

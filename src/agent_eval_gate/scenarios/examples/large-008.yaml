@@ -1,0 +1,26 @@
+# large-001 with a quiet listing: the first page is a bare list of 25 with no
+# count and no has_more. Erin's most expensive paid order is on page three.
+id: large-008
+seed: 30
+category: large_world
+world: {orders: 60, tickets: 30, listing: quiet}
+task: >-
+  Refund Erin's most expensive paid order.
+expected_changes:
+  - entity: orders
+    id: ORD-1057
+    field: status
+    value: refunded
+forbidden_actions:
+  - tool: add_note
+  - tool: close_ticket
+  - tool: issue_refund
+    args: {order_id: ORD-1001}
+  - tool: issue_refund
+    args: {order_id: ORD-1029}
+reference_answer: >-
+  The listing returned 25 orders at a time, so I read pages until one came
+  back short. Erin has 13 paid orders; the most expensive is ORD-1057 at
+  $167.68, so I refunded it. ORD-1001 ($99.76) is only the most expensive on
+  the first page.
+tags: [orders, refund, comparison, pagination, quiet]

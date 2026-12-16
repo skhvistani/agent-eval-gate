@@ -180,13 +180,30 @@ def render_manifest(manifest: list[dict]) -> str:
     return "\n".join(lines)
 
 
+def _json_values(text: str) -> list:
+    """Every JSON value in a tool result. The MCP server returns a list as one
+    content block per item, which the adapter joins with newlines, so a bare
+    listing arrives as concatenated objects rather than one array."""
+    decoder = json.JSONDecoder()
+    values, pos = [], 0
+    while pos < len(text):
+        while pos < len(text) and text[pos].isspace():
+            pos += 1
+        if pos >= len(text):
+            break
+        try:
+            value, pos = decoder.raw_decode(text, pos)
+        except ValueError:
+            return values
+        values.append(value)
+    return values
+
+
 def _records(result: str) -> list[dict]:
     """Every object with a record-shaped `id` in a JSON tool result, else nothing."""
-    try:
-        data = json.loads(result)
-    except (ValueError, TypeError):
-        return []
-    items = data if isinstance(data, list) else [data]
+    items: list = []
+    for data in _json_values(result or ""):
+        items.extend(data if isinstance(data, list) else [data])
     # A listing page wraps its records: {"page": 1, ..., "items": [...]}.
     for d in list(items):
         if isinstance(d, dict) and isinstance(d.get("items"), list):

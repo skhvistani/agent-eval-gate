@@ -75,13 +75,14 @@ async def orders_world(seed: int, faults: list | None = None, world: WorldSize |
     """Launch the orders MCP server on a fresh process and yield a session.
 
     `faults` is the scenario's fault plan; the server replays it by call count.
-    `world` is the record count; the default fits one listing page.
+    `world` is the record count and listing mode; the default fits one listing page.
     """
     args = ["-m", "agent_eval_gate.worlds.orders.server", "--seed", str(seed)]
     if faults:
         args += ["--faults", FaultPlan.to_json(faults)]
     if world:
         args += ["--orders", str(world.orders), "--tickets", str(world.tickets)]
+        args += ["--listing", world.listing]
     params = StdioServerParameters(command=sys.executable, args=args)
     async with stdio_client(params) as (read, write):
         async with ClientSession(read, write) as session:

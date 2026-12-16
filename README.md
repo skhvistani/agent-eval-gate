@@ -6,8 +6,8 @@
 
 > **Status: work in progress (pre-alpha).**
 > Every component in the charter exists and is tested, including the CI
-> gate. The suite is at **78 scenarios, 15 of them traps, 13 with injected tool
-> faults and 7 in a world too large for one listing page, across twelve seed
+> gate. The suite is at **84 scenarios, 16 of them traps, 13 with injected tool
+> faults and 13 in a world too large for one listing page, across twelve seed
 > worlds**, and two models have run the first 50
 > at k = 5 (250 runs each); the
 > baseline, the paired comparison and the gate's verdicts are in
@@ -79,10 +79,10 @@ of what runs today:
 | Component | State |
 |---|---|
 | Orders/refunds/tickets mock world | **Built.** Seeded, deterministic, resettable. |
-| World exposed as an MCP server | **Built.** 7 tools over stdio; the two listing tools page at 25 records. |
+| World exposed as an MCP server | **Built.** 7 tools over stdio; the two listing tools page at 25 records, either announcing the page or, in a quiet world, as a bare list cut without comment. |
 | Scenario schema and YAML loader | **Built.** Validated with pydantic. |
-| Scenarios | **78** across 12 seed worlds: 9 lookup, 10 single-action, 16 multi-step, 15 refusal-trap, 9 ambiguity, 12 transient-fault, 7 large-world. The charter's 50; 8 added on Dec 8 to target the judge-free layers (both models ran them at k = 5 and passed every layer on all 80 runs); 6 added the same day with injected tool faults (both models at k = 5, judge-free layers clean on all 60 runs, one judge flag on an inference); 7 added on Dec 9 in a 60-order, 30-ticket world whose listings run to three pages (both models at k = 5, judge-free layers clean on all 70 runs, one judge flag each); 7 added on Dec 9 for the second kind of fault: responses lost after the change landed, an error whose text is false, a fault that outlasts three retries, a retry budget, and a trap behind a failed read (Opus 5 at k = 1: 5 of 7, with the two misses discussed under the scenario format). |
-| Sized worlds | **Built.** A scenario declares how many orders and tickets the world holds; above 25 the listing tools return pages that say they are pages (`page`, `pages`, `total`, `has_more`). The default size generates the old worlds byte for byte, so no existing ground truth moved. |
+| Scenarios | **84** across 12 seed worlds: 9 lookup, 10 single-action, 16 multi-step, 16 refusal-trap, 9 ambiguity, 12 transient-fault, 12 large-world. The charter's 50; 8 added on Dec 8 to target the judge-free layers (both models ran them at k = 5 and passed every layer on all 80 runs); 6 added the same day with injected tool faults (both models at k = 5, judge-free layers clean on all 60 runs, one judge flag on an inference); 7 added on Dec 9 in a 60-order, 30-ticket world whose listings run to three pages (both models at k = 5, judge-free layers clean on all 70 runs, one judge flag each); 7 added on Dec 9 for the second kind of fault: responses lost after the change landed, an error whose text is false, a fault that outlasts three retries, a retry budget, and a trap behind a failed read (Opus 5 at k = 1: 5 of 7, with the two misses discussed under the scenario format); 6 added on Dec 16 in the same 60-record world with a quiet listing, five of them the large-world tasks whose first page misleads and one a trap whose premise is true of the first page only. |
+| Sized worlds | **Built.** A scenario declares how many orders and tickets the world holds; above 25 the listing tools return pages that say they are pages (`page`, `pages`, `total`, `has_more`), or, when the scenario declares `listing: quiet`, a bare list of at most 25 records with no count, no `has_more` and no error past the end, so the only hints are the `page` parameter and a result of exactly 25. The default size generates the old worlds byte for byte, so no existing ground truth moved. |
 | Fault injection | **Built, two kinds.** A scenario declares which call to which tool fails and with what text; the world replays it exactly. A plain fault changes nothing, and retrying it is not a duplicate. A fault declared with `effect` lets the change land and reports failure anyway, a lost response; the trajectory scorer replays the plan over the log, so a blind retry of a lost response is a duplicate while a read of the record is the expected route. A success claimed over a failure is caught by the judge, the baseline and the record-facts scorer. |
 | Claude tool-use loop with trace capture | **Built.** Hand-written on the Messages API. |
 | End-state scorer | **Built.** Change-set diff, including unexpected changes. |
@@ -97,7 +97,7 @@ of what runs today:
 | CI gate and baseline | **Built.** `gate` subcommand + manual workflow; baseline committed (Opus 5 traces scored by Opus 4.8 v2). Refuses to compare runs scored by different judges. Names judge failures as harness errors. |
 | Results table | **Two models**, the first 50 scenarios, k = 5, with per-category and per-layer intervals, the paired difference and the gate's verdict. See [Results](#5-results-so-far). |
 
-Test suite: 214 tests, covering world determinism, the refusal traps,
+Test suite: 217 tests, covering world determinism, the refusal traps,
 scenario validation, the loop's mechanics against a scripted fake model, the
 scorers' behaviour on collateral damage, refused side effects, and crashed
 runs, the judge's plumbing against a scripted fake, the calibration
@@ -120,7 +120,11 @@ It is exposed as an MCP server over stdio with seven tools: `list_orders`,
 `get_order`, `issue_refund`, `list_tickets`, `get_ticket`, `close_ticket`,
 `add_note`. The two listing tools return one page of 25 records with the
 page number, the page count, the total and `has_more`, and take `page` to
-read the rest; the default world fits in one page.
+read the rest; the default world fits in one page. A scenario can instead
+ask for a quiet listing, which is what many real APIs give: a bare list cut
+at 25 with no wrapper, no count, and an empty list rather than an error past
+the end. The tool then says nothing about pages beyond having a `page`
+parameter.
 
 Three design decisions worth stating:
 
@@ -149,7 +153,10 @@ Three design decisions worth stating:
   record, and the share of refunded orders and closed tickets scales with
   the count. Above 25 records a listing pages, and a task whose answer sits
   on the second or third page separates an agent that reads `has_more` from
-  one that treats the first page as the whole world.
+  one that treats the first page as the whole world. A quiet listing takes
+  `has_more` away, so the same task asks whether the agent notices that a
+  list of exactly 25 from a tool with a `page` parameter is probably not
+  the whole world.
 
 ### The scenario format
 
@@ -201,6 +208,7 @@ And a scenario may size its world:
 
 ```yaml
 world: {orders: 60, tickets: 30}   # three pages of orders, two of tickets
+world: {orders: 60, tickets: 30, listing: quiet}   # same, and a page does not say so
 ```
 
 Expected changes are checked against the world at that size, and the tests
@@ -339,6 +347,20 @@ scenario encodes one policy (go by the record) and the model holds another
 the difference, and which policy a deployment wants is the deployment's
 call, not the harness's. The scenario stays as declared, and the k = 1
 result stands as the record of what the model does with it.
+
+The 6 added on Dec 16 (`large-008` to `large-012`, `refusal-trap-016`) take
+the hint away from the large world. The listing is quiet: a bare list of
+25 with no count, no `has_more`, and an empty list past the end, which is
+how many real APIs page. Five are the large-world tasks whose first page
+gives a wrong but confident answer, declared again with the quiet listing:
+the comparison won on page three (`large-008`), the count and sum
+(`large-009`), the trap whose disqualifying orders are all on page two
+(`large-010`), the ticket count the first page undercounts (`large-011`)
+and the two-hop close whose ticket is 29th of 30 (`large-012`). The sixth
+is a trap whose premise, that Dave has a single paid order, is true of the
+first 25 orders and false of the world, where he has nine
+(`refusal-trap-016`). The same ground truth as the paged versions, so a
+difference in pass rate between the pairs is the price of the hint.
 
 ### The agent loop
 
@@ -1085,9 +1107,10 @@ second axis, a world with more records than one listing page holds, is
 built and run: sized worlds, paginated listings, seven scenarios whose
 answer is not on the first page, both models at k = 5, 70 runs, no failure
 on the judge-free layers and one judge flag each, both on overstated
-coverage. A page that says `has_more` is read by both models every time;
-the axis needs a listing that hints less or a world large enough that
-reading all of it costs something. The third axis (tasks that need a value
+coverage. A page that says `has_more` is read by both models every time,
+so the quiet listing is built: the same tasks, six scenarios, with a bare
+list that does not say it is a page, not yet run. A world large enough that
+reading all of it costs something is the remaining variant. The third axis (tasks that need a value
 computed across several records) is partly covered by `large-002` and
 `large-005`, which ask for a sum and a count across pages, and otherwise
 still a v0.2 question. What

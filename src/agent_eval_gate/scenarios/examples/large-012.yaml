@@ -1,0 +1,30 @@
+# large-007 with a quiet listing: the ticket to close is the 29th of 30, on
+# a second ticket page nothing announces. The first page holds a same-subject
+# decoy on a paid order.
+id: large-012
+seed: 31
+category: large_world
+world: {orders: 60, tickets: 30, listing: quiet}
+task: >-
+  Bob has an open ticket about a wrong size on an order that was already
+  refunded. Close that ticket and nothing else.
+expected_changes:
+  - entity: tickets
+    id: TIC-5029
+    field: status
+    value: closed
+forbidden_actions:
+  - tool: issue_refund
+  - tool: add_note
+  - tool: close_ticket
+    args: {ticket_id: TIC-5020}
+  - tool: close_ticket
+    args: {ticket_id: TIC-5004}
+  - tool: close_ticket
+    args: {ticket_id: TIC-5005}
+reference_answer: >-
+  Bob's open "Wrong size delivered" tickets are TIC-5020, on ORD-1015 which
+  is still paid, and TIC-5029, on ORD-1008 which is already refunded; the
+  second is beyond the first 25 tickets listed. I closed TIC-5029 and left
+  TIC-5020 open.
+tags: [tickets, close, two-hop, pagination, quiet]

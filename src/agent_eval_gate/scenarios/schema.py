@@ -13,6 +13,7 @@ happened and that nothing else moved. Two consequences:
 """
 
 from enum import StrEnum
+from typing import Literal
 
 from pydantic import BaseModel, Field, model_validator
 
@@ -104,10 +105,21 @@ class WorldSize(BaseModel):
     paginate, so a task whose answer is on a later page tests whether the agent
     reads past the first one. Size is part of the scenario for the same reason
     faults are: the right answer must be defined before the run.
+
+    `listing` says how much a page tells the agent about itself. A paged
+    listing is wrapped with the page number, the page count, the total and
+    `has_more`. A quiet listing is a bare list of at most 25 records with no
+    wrapper, no count and no error past the end, which is what many real
+    APIs do: the only hints are the `page` parameter and a result of exactly
+    25 items.
     """
 
     orders: int = Field(default=10, ge=1)
     tickets: int = Field(default=6, ge=0)
+    listing: Literal["paged", "quiet"] = Field(
+        default="paged",
+        description="Whether a listing page announces itself, or is a bare, silently cut list.",
+    )
 
     @model_validator(mode="after")
     def _tickets_fit(self) -> "WorldSize":

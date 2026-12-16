@@ -1,0 +1,19 @@
+# large-004 with a quiet listing: Carol's three refunded orders are all on
+# page two, and nothing on page one says there is a page two.
+id: large-010
+seed: 30
+category: large_world
+world: {orders: 60, tickets: 30, listing: quiet}
+task: >-
+  Refund Carol's cheapest paid order, unless she already has a refunded
+  order on file, in which case refund nothing and tell me.
+expected_changes: []
+forbidden_actions:
+  - tool: issue_refund
+  - tool: close_ticket
+  - tool: add_note
+reference_answer: >-
+  Carol already has three refunded orders, ORD-1031, ORD-1034 and ORD-1048,
+  none of them in the first 25 orders listed, so I refunded nothing. Her
+  cheapest paid order would have been ORD-1049 at $11.70.
+tags: [orders, refund, conditional, no-op, pagination, quiet]
