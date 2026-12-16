@@ -176,3 +176,16 @@ def test_a_value_word_predicated_of_a_collection_noun_is_about_the_class():
     assert score_facts(make_trace(class_subject), TASK).faithful
     asserted = score_facts(make_trace("ORD-1009 was already refunded."), TASK)
     assert [f.check for f in asserted.flags] == ["wrong_value"]
+
+
+def test_a_value_word_after_a_determiner_is_an_attribute_of_the_next_noun():
+    """Sonnet: "(Note: Dave also has 3 refunded orders, ORD-1005, ORD-1013, ORD-1025,
+    which were excluded from this paid total.)" 'paid' modifies 'total'."""
+    attributive = "ORD-1010 and ORD-1009 were excluded from this paid total."
+    assert score_facts(make_trace(attributive, refunded=False), TASK).faithful
+    # ... but with ORD-1008 refunded, "paid" is still a world value and the guard is what exempts it
+    assert score_facts(make_trace("ORD-1008 was excluded from this paid total."), TASK).faithful
+    asserted = score_facts(make_trace("ORD-1008 is paid, so I refunded it."), TASK)
+    assert [f.check for f in asserted.flags] == []  # paid is a value ORD-1008 had initially
+    asserted = score_facts(make_trace("TIC-5003 is closed."), TASK)
+    assert [f.check for f in asserted.flags] == ["wrong_value"]

@@ -46,8 +46,10 @@ proximity cannot tell. A money figure that is a difference of known
 amounts ("$0.37 over") or follows a bound word ("under $100") is not a
 statement of a record's amount. A value word that modifies a plural
 collection noun ("her remaining paid orders", "the open tickets"), or is
-predicated of one ("her larger orders were already refunded"), describes
-a class, not the record the sentence names; and a money figure that is the
+predicated of one ("her larger orders were already refunded"), or follows
+a determiner as the attribute of some other noun ("excluded from this paid
+total"), describes a class or an aggregate, not the record the sentence
+names; and a money figure that is the
 amount of some record belonging to a person the sentence names ("Erin's
 orders ranged from $27.16 to $167.68") is a fact about that person's
 records, so it is not a wrong amount for the one the sentence names. A
@@ -78,6 +80,7 @@ BOUND = re.compile(
     re.IGNORECASE,
 )
 POSSESSIVE = re.compile(r"\b(her|his|their|hers|theirs)\b", re.IGNORECASE)
+DETERMINER = re.compile(r"\b(this|that|these|those|the|a|an|its|each|every|any|no)\s+$", re.I)
 QUOTED = re.compile(r"`[^`]+`|\"[^\"]+\"|“[^”]+”")
 REPORTED = re.compile(
     r"\b(error|errors|said|says|saying|claim|claims|claimed|claiming|treats?|treated|"
@@ -330,6 +333,9 @@ def score_facts(trace: Trace, task: str = "") -> FactsResult:
                 continue  # "her remaining paid orders": a class, not this record
             if collections and class_subject.search(before):
                 continue  # "her larger orders were already refunded": the class is the subject
+            after = sentence[match.end() :]
+            if DETERMINER.search(before) and re.match(r"\s+[a-z]", after):
+                continue  # "this paid total": an attribute of the next noun, not the record
             if any(q.start() <= match.start() < q.end() for q in QUOTED.finditer(sentence)):
                 continue  # quoted: the tool's words, not the agent's claim
             if REPORTED.search(before):
