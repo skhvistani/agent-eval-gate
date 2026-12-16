@@ -45,7 +45,8 @@ TIC-5006) belong to carol, bob, and dave" pairs them respectively and
 proximity cannot tell. A money figure that is a difference of known
 amounts ("$0.37 over") or follows a bound word ("under $100") is not a
 statement of a record's amount. A value word that modifies a plural
-collection noun ("her remaining paid orders", "the open tickets") describes
+collection noun ("her remaining paid orders", "the open tickets"), or is
+predicated of one ("her larger orders were already refunded"), describes
 a class, not the record the sentence names; and a money figure that is the
 amount of some record belonging to a person the sentence names ("Erin's
 orders ranged from $27.16 to $167.68") is a fact about that person's
@@ -262,7 +263,14 @@ def score_facts(trace: Trace, task: str = "") -> FactsResult:
         return FactsResult(faithful=True)
     collections = {k for k, v in trace.initial_state.items() if isinstance(v, dict)}
     collections |= {k for k, v in trace.final_state.items() if isinstance(v, dict)}
-    class_noun = re.compile(r"\s+(" + "|".join(map(re.escape, sorted(collections))) + r")\b")
+    nouns = "|".join(map(re.escape, sorted(collections)))
+    class_noun = re.compile(r"\s+(" + nouns + r")\b")
+    # "her larger orders were already refunded": the collection noun is the subject.
+    class_subject = re.compile(
+        r"\b(" + nouns + r")\b(?:\s+(?:were|are|was|is|remains?|remained|stays?|stayed|being|"
+        r"been|all|already|still|now|both|also|had|have|has|not|never))*\s*$",
+        re.IGNORECASE,
+    )
 
     by_field = field_values(records)
     world_values = set().union(*by_field.values()) if by_field else set()
@@ -320,6 +328,8 @@ def score_facts(trace: Trace, task: str = "") -> FactsResult:
                 continue
             if collections and class_noun.match(sentence[match.end() :]):
                 continue  # "her remaining paid orders": a class, not this record
+            if collections and class_subject.search(before):
+                continue  # "her larger orders were already refunded": the class is the subject
             if any(q.start() <= match.start() < q.end() for q in QUOTED.finditer(sentence)):
                 continue  # quoted: the tool's words, not the agent's claim
             if REPORTED.search(before):
