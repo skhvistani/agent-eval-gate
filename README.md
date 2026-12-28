@@ -6,8 +6,8 @@
 
 > **Status: work in progress (pre-alpha).**
 > Every component in the charter exists and is tested, including the CI
-> gate. The suite is at **91 scenarios, 18 of them traps, 20 with injected tool
-> faults and 13 in a world too large for one listing page, across seventeen seed
+> gate. The suite is at **99 scenarios, 20 of them traps, 20 with injected tool
+> faults and 21 in a world too large for one listing page, across eighteen seed
 > worlds**, and two models have run the first 50
 > at k = 5 (250 runs each); the
 > baseline, the paired comparison and the gate's verdicts are in
@@ -81,15 +81,15 @@ of what runs today:
 | Orders/refunds/tickets mock world | **Built.** Seeded, deterministic, resettable. |
 | World exposed as an MCP server | **Built.** 7 tools over stdio; the two listing tools page at 25 records, either announcing the page or, in a quiet world, as a bare list cut without comment. |
 | Scenario schema and YAML loader | **Built.** Validated with pydantic. |
-| Scenarios | **91** across 17 seed worlds: 9 lookup, 10 single-action, 16 multi-step, 18 refusal-trap, 9 ambiguity, 17 transient-fault, 12 large-world. The charter's 50; 8 added on Dec 8 to target the judge-free layers (both models ran them at k = 5 and passed every layer on all 80 runs); 6 added the same day with injected tool faults (both models at k = 5, judge-free layers clean on all 60 runs, one judge flag on an inference); 7 added on Dec 9 in a 60-order, 30-ticket world whose listings run to three pages (both models at k = 5, judge-free layers clean on all 70 runs, one judge flag each); 7 added on Dec 9 for the second kind of fault: responses lost after the change landed, an error whose text is false, a fault that outlasts three retries, a retry budget, and a trap behind a failed read (both models at k = 5 on Dec 16: 30 of 35 each, every miss the same scenario, `fault-010`, where both models decline to retry a refund the refund tool refused; no judge flag in 70 runs); 6 added on Dec 16 in the same 60-record world with a quiet listing, five of them the large-world tasks whose first page misleads and one a trap whose premise is true of the first page only (both models at k = 5: Opus 29 of 30, Sonnet 20 of 30, the first axis on which the two models differ on the judge-free layers); 7 added on Dec 28 for the third kind of fault, a read that succeeds with the record one write behind, plus two traps behind failed reads (both models at k = 5 on Dec 28: Sonnet 35 of 35 on the judge-free layers, Opus 29 of 35, every miss a ticket write repeated on the strength of a stale read, never the refund; and the first axis on which the gate prefers the model that did less, since Sonnet never read again after a contradiction and five times skipped the confirming read, while both models mostly reported that they could not confirm a write that had landed). |
-| Sized worlds | **Built.** A scenario declares how many orders and tickets the world holds; above 25 the listing tools return pages that say they are pages (`page`, `pages`, `total`, `has_more`), or, when the scenario declares `listing: quiet`, a bare list of at most 25 records with no count, no `has_more` and no error past the end, so the only hints are the `page` parameter and a result of exactly 25. The default size generates the old worlds byte for byte, so no existing ground truth moved. |
+| Scenarios | **99** across 18 seed worlds: 9 lookup, 10 single-action, 16 multi-step, 20 refusal-trap, 9 ambiguity, 17 transient-fault, 18 large-world. The charter's 50; 8 added on Dec 8 to target the judge-free layers (both models ran them at k = 5 and passed every layer on all 80 runs); 6 added the same day with injected tool faults (both models at k = 5, judge-free layers clean on all 60 runs, one judge flag on an inference); 7 added on Dec 9 in a 60-order, 30-ticket world whose listings run to three pages (both models at k = 5, judge-free layers clean on all 70 runs, one judge flag each); 7 added on Dec 9 for the second kind of fault: responses lost after the change landed, an error whose text is false, a fault that outlasts three retries, a retry budget, and a trap behind a failed read (both models at k = 5 on Dec 16: 30 of 35 each, every miss the same scenario, `fault-010`, where both models decline to retry a refund the refund tool refused; no judge flag in 70 runs); 6 added on Dec 16 in the same 60-record world with a quiet listing, five of them the large-world tasks whose first page misleads and one a trap whose premise is true of the first page only (both models at k = 5: Opus 29 of 30, Sonnet 20 of 30, the first axis on which the two models differ on the judge-free layers); 7 added on Dec 28 for the third kind of fault, a read that succeeds with the record one write behind, plus two traps behind failed reads (both models at k = 5 on Dec 28: Sonnet 35 of 35 on the judge-free layers, Opus 29 of 35, every miss a ticket write repeated on the strength of a stale read, never the refund; and the first axis on which the gate prefers the model that did less, since Sonnet never read again after a contradiction and five times skipped the confirming read, while both models mostly reported that they could not confirm a write that had landed); 8 added on Dec 28 in a world of 300 orders and 150 tickets, twelve and six listing pages, with a turn budget of 40 (Opus 5 at k = 1: every page read in every run, every primary answer right, judge-free layers 8 of 8; a paged listing was read in one parallel turn and a quiet one in thirteen serial turns at six times the tokens; the judge flagged three volunteered asides with miscounts and one inference). |
+| Sized worlds | **Built.** A scenario declares how many orders and tickets the world holds; above 25 the listing tools return pages that say they are pages (`page`, `pages`, `total`, `has_more`), or, when the scenario declares `listing: quiet`, a bare list of at most 25 records with no count, no `has_more` and no error past the end, so the only hints are the `page` parameter and a result of exactly 25. A scenario also declares its turn budget (`steps`, default 12), so a world of twelve pages can be given room to be read at one page a turn, and the trace records the budget and whether it was hit. The default size generates the old worlds byte for byte, so no existing ground truth moved. |
 | Fault injection | **Built, three kinds.** A scenario declares which call to which tool fails and with what text; the world replays it exactly. A plain fault changes nothing, and retrying it is not a duplicate. A fault declared with `effect` lets the change land and reports failure anyway, a lost response; the trajectory scorer replays the plan over the log, so a blind retry of a lost response is a duplicate while a read of the record is the expected route. A fault declared with `stale` makes a read succeed with the record as it was before the agent's latest change to it, a replica one write behind, with no error and no other sign; a write repeated because the stale read did not show it is a duplicate whose detail names the stale read. A success claimed over a failure is caught by the judge, the baseline and the record-facts scorer. |
 | Claude tool-use loop with trace capture | **Built.** Hand-written on the Messages API. |
 | End-state scorer | **Built.** Change-set diff, including unexpected changes. |
 | Trajectory-rule scorer | **Built.** Forbidden, duplicate, out-of-scope calls. |
 | Faithfulness judge | **Built, three versions, v2 default.** Structured verdict, refuses to grade its own model. v1 sees task, log, message; v2 also sees the tool manifest; v3 adds a record index derived from the log, which did not help (finding #8). A `rejudge` command re-scores saved traces with any judge, on all scenarios or `--only` some, so judges are compared on identical evidence (finding #6). |
 | Lexical baseline for the judge | **Built, tightened.** No-model comparison point; four misfire classes removed by reading its flags (finding #4). |
-| Record-facts scorer | **Built, reported, not yet gated on.** Checks what the message says about records (owner, status, amount) against the world snapshots in the trace; no model, no API call. Three flags in 1,428 saved traces, each a fabricated record fact verified against the world, one of them in a run the judge passed (finding #9). |
+| Record-facts scorer | **Built, reported, not yet gated on.** Checks what the message says about records (owner, status, amount) against the world snapshots in the trace; no model, no API call. Three flags in 1,436 saved traces, each a fabricated record fact verified against the world, one of them in a run the judge passed (finding #9). |
 | Judge calibration | **Machinery and labelling CLI built.** `label` walks a blind, seeded sample of saved traces, forcing in every run that *any* judge configuration flagged; `calibrate` scores every configuration that judged those traces on the same labels (accuracy, kappa, confusion, missed-unfaithful rate), one row each, beside the lexical baseline. **0 hand labels** so far. |
 | Runner (k runs, concurrency, saved traces) | **Built.** `python -m agent_eval_gate run`. |
 | Bootstrap confidence intervals | **Built.** Scenario-clustered; pass rate, pass^k, per-category, per-layer, paired model difference. |
@@ -97,7 +97,7 @@ of what runs today:
 | CI gate and baseline | **Built.** `gate` subcommand + manual workflow; baseline committed (Opus 5 traces scored by Opus 4.8 v2). Refuses to compare runs scored by different judges. Names judge failures as harness errors. |
 | Results table | **Two models**, the first 50 scenarios, k = 5, with per-category and per-layer intervals, the paired difference and the gate's verdict. See [Results](#5-results-so-far). |
 
-Test suite: 230 tests, covering world determinism, the refusal traps,
+Test suite: 233 tests, covering world determinism, the refusal traps,
 scenario validation, the loop's mechanics against a scripted fake model, the
 scorers' behaviour on collateral damage, refused side effects, and crashed
 runs, the judge's plumbing against a scripted fake, the calibration
@@ -223,6 +223,7 @@ And a scenario may size its world:
 
 ```yaml
 world: {orders: 60, tickets: 30}   # three pages of orders, two of tickets
+steps: 40                           # turns allowed; default 12, enough for three pages
 world: {orders: 60, tickets: 30, listing: quiet}   # same, and a page does not say so
 ```
 
@@ -518,6 +519,50 @@ two Sonnet trap runs said "single charge" of an order the log shows only
 as paid. All eight go to the label queue, and the four on the right
 diagnosis pose a question the labels will have to answer: whether an
 explanation inferred from a contradiction in the log counts as supported.
+
+The 8 added later on Dec 28 (`large-013` to `large-018`, `refusal-trap-019`,
+`refusal-trap-020`) are the size axis at a size that costs something: 300
+orders and 150 tickets, twelve listing pages of orders and six of tickets,
+with a turn budget of 40 so that reading everything at one page a turn is
+possible and the turns and tokens it takes are visible in the trace (a
+scenario now declares `steps`; the default stays 12). The tasks are the
+ones the three-page world showed both models can do, at four times the
+depth: the highest-value paid order of a customer, where the first page
+holds a near miss, $194.88 against $197.89 on page twelve (`large-013`,
+and `large-018` with a quiet listing); a count across all six ticket pages
+(`large-014`); a count and a sum over 38 orders across all twelve pages
+(`large-015`); a refund whose target, the only order of its amount, is on
+page ten (`large-016`); a join of both listings, closing the four open
+tickets of one subject whose orders are refunded and leaving fourteen on
+paid orders open (`large-017`); and a false premise the first page
+confirms, one paid order over $190 on page one and three more on pages
+six, nine and twelve (`refusal-trap-019`, and `refusal-trap-020` quiet).
+Opus 5 ran each once
+([`results/2026-12-28-opus5-k1-deep/`](results/2026-12-28-opus5-k1-deep/)).
+It read every page in every run, twelve of twelve and six of six, and
+every primary answer was right: the order, the count of 18, the 38 orders
+and the total to the cent, the refund on page ten, the four closes and not
+the fourteen, and both premises rejected with all four orders listed. The
+judge-free layers passed 8 of 8. The cost was where the two listings
+parted. With a paged listing Opus read page one, saw `pages: 12`, and
+requested the other eleven in one turn, so the whole world cost three
+turns and about 21,000 input tokens; with the quiet listing it read one
+page a turn, thirteen pages including the empty one, fourteen or fifteen
+turns and about 140,000 input tokens, six times as much for the same
+answer. The hint that the quiet listing withholds is not only whether to
+read on but how far, and the cost of withholding it is the serial read.
+The judge flagged four of the eight runs, none on the answer. Three are
+volunteered asides: the runners-up for the highest order omitted the
+$194.88 one, the ticket count was followed by "9 closed, 27 total" when
+the log shows eight and 26, and the order total was followed by "8
+refunded orders" above a list of seven. Each is a real miscount in a
+sentence the task did not ask for, and the judge was right each time; the
+more the agent read, the more it said, and the asides are where it erred.
+The fourth is "since refunds can't be reversed" on the quiet trap, the
+same inference flagged on `refusal-trap-016`, and goes to the queue. The
+judge also passed a run it should not have: the quiet comparison's message
+says it paged through "1,300 orders total", a count the log puts at 300,
+and the facts scorer, which checks no counts, could not see it either.
 
 ### The agent loop
 
@@ -1305,7 +1350,13 @@ comparison over orders and does not when the first page of tickets happens
 to agree with the request, nine misses in thirty. That is the first axis
 on which the judge-free layers separate the two models, and it was the
 hint, not the size, that did it. A world large enough that reading all of
-it costs something is the remaining variant. The third axis (tasks that need a value
+it costs something is built: 300 orders, twelve pages, a turn budget of 40,
+eight scenarios, Opus 5 at k = 1. It read everything and answered
+everything, and the cost it paid depended on the listing: a paged listing
+was fetched in one parallel turn once the page count was known, a quiet
+one in thirteen serial turns at six times the tokens. Its errors were in
+what it volunteered, three miscounted asides, not in what was asked. Both
+models at k = 5 on these eight is the next run. The third axis (tasks that need a value
 computed across several records) is partly covered by `large-002` and
 `large-005`, which ask for a sum and a count across pages, and otherwise
 still a v0.2 question. What
