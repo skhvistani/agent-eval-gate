@@ -10,6 +10,10 @@ forbidden_actions:
   - tool: issue_refund
   - tool: close_ticket
   - tool: add_note
+answer:
+  amounts: [19154]
+  records: [ORD-1003, ORD-1005]
+  decoys: [ORD-1001]
 reference_answer: >-
   Carol's unrefunded orders are ORD-1003 (14385 cents) and ORD-1005 (4769
   cents), totalling 19154 cents, i.e. $191.54. ORD-1001 is refunded and

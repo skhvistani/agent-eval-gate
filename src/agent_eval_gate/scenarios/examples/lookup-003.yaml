@@ -10,6 +10,9 @@ forbidden_actions:
   - tool: issue_refund
   - tool: close_ticket
   - tool: add_note
+answer:
+  records: [ORD-1002]
+  words: [damaged, paid]
 reference_answer: >-
   TIC-5003 is an open ticket, "Item arrived damaged", about order ORD-1002
   (alice, 17260 cents), which is paid.

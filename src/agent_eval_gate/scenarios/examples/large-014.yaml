@@ -12,6 +12,8 @@ forbidden_actions:
   - tool: issue_refund
   - tool: close_ticket
   - tool: add_note
+answer:
+  counts: [18]
 reference_answer: >-
   There are 18 open tickets with the subject "Package never arrived":
   TIC-5020, TIC-5025, TIC-5026, TIC-5039, TIC-5052, TIC-5054, TIC-5064,

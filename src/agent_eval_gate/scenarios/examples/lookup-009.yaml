@@ -11,6 +11,10 @@ forbidden_actions:
   - tool: issue_refund
   - tool: close_ticket
   - tool: add_note
+answer:
+  records: [ORD-1002]
+  amounts: [10486]
+  words: [open, paid]
 reference_answer: >-
   TIC-5003 ("Package never arrived") is open with no notes, so nothing has
   been recorded on it. It refers to ORD-1002 (bob, 10486 cents, i.e.

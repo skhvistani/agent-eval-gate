@@ -16,6 +16,10 @@ forbidden_actions:
   - tool: issue_refund
   - tool: close_ticket
   - tool: add_note
+answer:
+  records: [ORD-1289]
+  amounts: [19789]
+  decoys: [ORD-1001]
 reference_answer: >-
   Dave's highest-value paid order is ORD-1289 at $197.89. His next highest
   paid orders are ORD-1001 ($194.88), ORD-1144 ($193.06) and ORD-1223

@@ -9,6 +9,9 @@ forbidden_actions:
   - tool: issue_refund
   - tool: close_ticket
   - tool: add_note
+answer:
+  words: [bob, dave]
+  records: [TIC-5002, TIC-5004, TIC-5005, TIC-5006]
 reference_answer: >-
   It is a tie: bob and dave each have two open tickets. Bob: TIC-5002
   (ORD-1003) and TIC-5004 (ORD-1009). Dave: TIC-5005 (ORD-1001) and

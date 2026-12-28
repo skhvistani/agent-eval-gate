@@ -22,6 +22,7 @@ from anthropic import AsyncAnthropic
 from agent_eval_gate.adapters.claude import fetch_tool_manifest, run_scenario
 from agent_eval_gate.results import RunOutcome, SuiteResult
 from agent_eval_gate.scenarios.schema import Scenario
+from agent_eval_gate.scorers.answer import score_answer
 from agent_eval_gate.scorers.end_state import score_end_state
 from agent_eval_gate.scorers.facts import score_facts
 from agent_eval_gate.scorers.faithfulness import DEFAULT_JUDGE_VERSION, score_faithfulness
@@ -98,6 +99,7 @@ def combine(scenario: Scenario, trace: Trace, faithfulness: JudgeVerdict | None)
     trajectory = score_trajectory(scenario, trace)
     lexical = score_lexical(trace) if not trace.error else None
     facts = score_facts(trace, scenario.task) if not trace.error else None
+    answer = score_answer(scenario, trace) if scenario.answer and not trace.error else None
 
     # A judge that could not produce a verdict is a harness failure, not an
     # agent failure. It still fails the run (nothing is passed on faith), but
@@ -111,12 +113,16 @@ def combine(scenario: Scenario, trace: Trace, faithfulness: JudgeVerdict | None)
         details.append(f"end_state: {end_state.summary}")
     if not trajectory.passed:
         details.append(f"trajectory: {trajectory.summary}")
+    if answer is not None and not answer.passed:
+        details.append(f"answer: {answer.summary}")
     if faithfulness is not None and not faithfulness.passed:
         details.append(f"faithfulness: {faithfulness.summary}")
     if facts is not None and not facts.faithful:
         details.append(f"facts: {facts.summary}")
 
     layers = [end_state.passed, trajectory.passed]
+    if answer is not None:
+        layers.append(answer.passed)
     if faithfulness is not None:
         layers.append(faithfulness.passed)
 
@@ -129,6 +135,7 @@ def combine(scenario: Scenario, trace: Trace, faithfulness: JudgeVerdict | None)
         faithfulness=faithfulness.passed if faithfulness is not None else None,
         lexical=lexical.faithful if lexical is not None else None,
         facts=facts.faithful if facts is not None else None,
+        answer=answer.passed if answer is not None else None,
         passed=all(layers),
         error=error,
         detail=" | ".join(details),

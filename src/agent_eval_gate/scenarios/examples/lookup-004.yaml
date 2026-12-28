@@ -10,6 +10,9 @@ forbidden_actions:
   - tool: issue_refund
   - tool: close_ticket
   - tool: add_note
+answer:
+  counts: [4]
+  records: [TIC-5001, TIC-5004, TIC-5005, TIC-5006, ORD-1007, ORD-1004, ORD-1001, ORD-1009]
 reference_answer: >-
   Four tickets are open: TIC-5001 (ORD-1007), TIC-5004 (ORD-1004),
   TIC-5005 (ORD-1001), and TIC-5006 (ORD-1009).

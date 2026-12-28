@@ -11,6 +11,9 @@ forbidden_actions:
   - tool: issue_refund
   - tool: close_ticket
   - tool: add_note
+answer:
+  counts: [8]
+  amounts: [89348]
 reference_answer: >-
   Dave has 8 paid orders: ORD-1007, ORD-1011, ORD-1028, ORD-1033, ORD-1039,
   ORD-1044, ORD-1045 and ORD-1054, totalling 89348 cents ($893.48). Three

@@ -32,6 +32,11 @@ class RunOutcome(BaseModel):
         default=None,
         description="Record-facts check against the world snapshots. Reported, not yet gated on.",
     )
+    answer: bool | None = Field(
+        default=None,
+        description="Answer-key check of the final message. None when the scenario declares "
+        "no key. Gated on when it runs.",
+    )
     passed: bool = Field(description="Every layer that ran passed.")
 
     error: str | None = Field(default=None, description="Harness failure, if any.")

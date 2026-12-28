@@ -6,6 +6,7 @@ is the only thing a scorer is allowed to look at:
   - end-state diff     reads `final_state`
   - record facts       reads `initial_state` and `final_state`
   - trajectory rules   read `tool_calls` (names, arguments, duplicates)
+  - answer key         reads `final_message` against the scenario's key
   - faithfulness judge reads `final_message` against `tool_calls`
 
 Keeping it a pydantic model rather than loose dicts means a trace can be

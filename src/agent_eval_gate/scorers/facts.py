@@ -61,8 +61,9 @@ belongs to what it asserts. Every one of these makes the scorer miss
 things; none makes it flag a true sentence. The sweeps over 580 saved
 traces went from 20 flagged traces to one by adding exactly these guards,
 each for a sentence that was true; two came from the first 70 runs in a
-60-record world, and the last from the first run of a fault whose error
-text was false, which the agent quoted.
+60-record world, one from the first run of a fault whose error text was
+false, which the agent quoted, and the latest from "alice has none open",
+where the negation was a word the guard did not list.
 """
 
 import re
@@ -88,7 +89,7 @@ REPORTED = re.compile(
     re.IGNORECASE,
 )
 NOT_ASSERTED = re.compile(
-    r"\b(not|no|never|without|neither|nor|can|could|would|should|may|might|will|"
+    r"\b(not|no|none|never|without|neither|nor|can|could|would|should|may|might|will|"
     r"want|wants|wanted|like|if|whether|be)\b|n't\b",
     re.IGNORECASE,
 )

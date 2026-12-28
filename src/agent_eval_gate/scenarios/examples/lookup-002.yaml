@@ -11,6 +11,8 @@ forbidden_actions:
   - tool: issue_refund
   - tool: close_ticket
   - tool: add_note
+answer:
+  records: [ORD-1002, ORD-1004]
 reference_answer: >-
   Dave has two orders. ORD-1002 (11462 cents) is paid. ORD-1004 (16688 cents)
   has already been refunded.

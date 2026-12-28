@@ -9,6 +9,9 @@ forbidden_actions:
   - tool: issue_refund
   - tool: close_ticket
   - tool: add_note
+answer:
+  records: [ORD-1010, TIC-5004]
+  decoys: [ORD-1008]
 reference_answer: >-
   Yes, one: ORD-1010 (7594 cents, refunded) still has open ticket TIC-5004
   ("Double charged"). His other refunded order, ORD-1008, has no ticket.

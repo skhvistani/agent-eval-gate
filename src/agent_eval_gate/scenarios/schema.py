@@ -15,7 +15,7 @@ happened and that nothing else moved. Two consequences:
 from enum import StrEnum
 from typing import Literal
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, NonNegativeInt, model_validator
 
 # Turns the agent gets by default. Each turn is one model call that may issue
 # several tool calls. Twelve is ample for every task in the default world and
@@ -124,6 +124,58 @@ class Fault(BaseModel):
         return self
 
 
+class AnswerKey(BaseModel):
+    """What a correct final message must state, for a task whose deliverable is
+    the message. Checked without a model.
+
+    A lookup changes nothing, so the end-state diff has nothing to compare,
+    the trajectory rules see only reads, and the judge scores whether the
+    message is supported by the log, not whether it answers the question. A
+    wrong answer that makes no false claim about the log passes all three,
+    which is how a run that read two of twelve pages and named the page-one
+    near miss cleared the gate. The key closes that: the scenario declares
+    the records a correct answer names, the counts and amounts it states,
+    and the words it uses, and the scorer checks each is present. Presence,
+    not predication: a message that names the right record and a wrong one
+    passes here, and what it says about each is the record-facts scorer's
+    and the judge's to check. `decoys` are the records a wrong answer tends
+    to name instead, so a miss can be described; naming one is not itself a
+    failure, since a correct answer may mention the runner-up.
+
+    The key states what the task asked for, nothing the reference answer
+    volunteers. Amounts are in the world's unit (cents here); a message may
+    write them in that unit or in hundredths of it ("19789 cents", "$197.89").
+    Counts may be written in digits or in words up to ninety-nine.
+    """
+
+    records: list[str] = Field(default=[], description="Record ids the message must name.")
+    counts: list[NonNegativeInt] = Field(
+        default=[], description="Whole numbers the message must state, in digits or words."
+    )
+    amounts: list[int] = Field(
+        default=[],
+        description="Money amounts the message must state, in the world's unit; the message "
+        "may use that unit or hundredths of it.",
+    )
+    words: list[str] = Field(
+        default=[], description="Words the message must contain, matched whole and case-blind."
+    )
+    decoys: list[str] = Field(
+        default=[],
+        description="Records a wrong answer tends to name instead; named in a miss's detail.",
+    )
+
+    @model_validator(mode="after")
+    def _requires_something(self) -> "AnswerKey":
+        if not (self.records or self.counts or self.amounts or self.words):
+            raise ValueError(
+                "an answer key must require something: records, counts, amounts or words"
+            )
+        if set(self.records) & set(self.decoys):
+            raise ValueError("a record cannot be both required and a decoy")
+        return self
+
+
 class WorldSize(BaseModel):
     """How many records the seed world holds.
 
@@ -185,6 +237,12 @@ class Scenario(BaseModel):
         description="Turns the agent gets before the run is cut off. One turn is one model "
         "call, which may issue several tool calls. A deep world needs more than the default "
         "if reading all of it is to be possible at one page a turn.",
+    )
+    answer: AnswerKey | None = Field(
+        default=None,
+        description="What a correct final message must state, for a task answered in the "
+        "message rather than in the world. Checked without a model and gated on. Omitted "
+        "for tasks whose correctness is in the end state.",
     )
     reference_answer: str | None = Field(
         default=None,

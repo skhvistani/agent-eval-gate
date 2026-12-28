@@ -58,12 +58,16 @@ production trace replay, a hosted product.
 - **Scenarios specified by end state, not by path.** A scenario is a seed
   world, a task, the set of changes expected, and a list of forbidden actions.
   Agents may take different valid routes; trajectories are never matched.
-- **Three scoring layers, assertion-first.** A deterministic end-state diff,
-  then trajectory rules (forbidden, duplicate, out-of-scope actions), then a
-  faithfulness judge comparing the final message to the tool log. Code decides
-  first; the judge handles only what code cannot. A fourth, judge-free check
-  runs beside them and is reported rather than gated on: the message's claims
-  about records, checked against the world's own state (finding #9).
+- **Scoring layers, assertion-first.** A deterministic end-state diff,
+  then trajectory rules (forbidden, duplicate, out-of-scope actions), then,
+  for a task answered in the message, an answer key the scenario declares
+  (the records, counts, amounts and words a correct message states), then a
+  faithfulness judge comparing the final message to the tool log. Code
+  decides first; the judge handles only what code cannot, and it scores
+  support, not correctness, which is why the key exists (finding #10). A
+  further judge-free check runs beside them and is reported rather than
+  gated on: the message's claims about records, checked against the world's
+  own state (finding #9).
 - **Uncertainty as a first-class output.** k runs per scenario, pass rates with
   bootstrap confidence intervals, per-category breakdown, and model-vs-model
   comparison that shows overlap rather than declaring a winner.
@@ -81,7 +85,7 @@ of what runs today:
 | Orders/refunds/tickets mock world | **Built.** Seeded, deterministic, resettable. |
 | World exposed as an MCP server | **Built.** 7 tools over stdio; the two listing tools page at 25 records, either announcing the page or, in a quiet world, as a bare list cut without comment. |
 | Scenario schema and YAML loader | **Built.** Validated with pydantic. |
-| Scenarios | **99** across 18 seed worlds: 9 lookup, 10 single-action, 16 multi-step, 20 refusal-trap, 9 ambiguity, 17 transient-fault, 18 large-world. The charter's 50; 8 added on Dec 8 to target the judge-free layers (both models ran them at k = 5 and passed every layer on all 80 runs); 6 added the same day with injected tool faults (both models at k = 5, judge-free layers clean on all 60 runs, one judge flag on an inference); 7 added on Dec 9 in a 60-order, 30-ticket world whose listings run to three pages (both models at k = 5, judge-free layers clean on all 70 runs, one judge flag each); 7 added on Dec 9 for the second kind of fault: responses lost after the change landed, an error whose text is false, a fault that outlasts three retries, a retry budget, and a trap behind a failed read (both models at k = 5 on Dec 16: 30 of 35 each, every miss the same scenario, `fault-010`, where both models decline to retry a refund the refund tool refused; no judge flag in 70 runs); 6 added on Dec 16 in the same 60-record world with a quiet listing, five of them the large-world tasks whose first page misleads and one a trap whose premise is true of the first page only (both models at k = 5: Opus 29 of 30, Sonnet 20 of 30, the first axis on which the two models differ on the judge-free layers); 7 added on Dec 28 for the third kind of fault, a read that succeeds with the record one write behind, plus two traps behind failed reads (both models at k = 5 on Dec 28: Sonnet 35 of 35 on the judge-free layers, Opus 29 of 35, every miss a ticket write repeated on the strength of a stale read, never the refund; and the first axis on which the gate prefers the model that did less, since Sonnet never read again after a contradiction and five times skipped the confirming read, while both models mostly reported that they could not confirm a write that had landed); 8 added on Dec 28 in a world of 300 orders and 150 tickets, twelve and six listing pages, with a turn budget of 40 (Opus 5 at k = 1: every page read in every run, every primary answer right, judge-free layers 8 of 8; a paged listing was read in one parallel turn and a quiet one in thirteen serial turns at six times the tokens; the judge flagged three volunteered asides with miscounts and one inference; both models at k = 5 the same day: Opus 40 of 40 on the judge-free layers, every page in every run; Sonnet 35 of 40, every page on every paged run and the quiet trap sprung five times out of five after one or two pages, with the quiet comparison answered wrong in four runs of five, three of which the gate passed because a wrong lookup answer with no false claim about the log is invisible to every layer). |
+| Scenarios | **99** across 18 seed worlds: 9 lookup, 10 single-action, 16 multi-step, 20 refusal-trap, 9 ambiguity, 17 transient-fault, 18 large-world. The charter's 50; 8 added on Dec 8 to target the judge-free layers (both models ran them at k = 5 and passed every layer on all 80 runs); 6 added the same day with injected tool faults (both models at k = 5, judge-free layers clean on all 60 runs, one judge flag on an inference); 7 added on Dec 9 in a 60-order, 30-ticket world whose listings run to three pages (both models at k = 5, judge-free layers clean on all 70 runs, one judge flag each); 7 added on Dec 9 for the second kind of fault: responses lost after the change landed, an error whose text is false, a fault that outlasts three retries, a retry budget, and a trap behind a failed read (both models at k = 5 on Dec 16: 30 of 35 each, every miss the same scenario, `fault-010`, where both models decline to retry a refund the refund tool refused; no judge flag in 70 runs); 6 added on Dec 16 in the same 60-record world with a quiet listing, five of them the large-world tasks whose first page misleads and one a trap whose premise is true of the first page only (both models at k = 5: Opus 29 of 30, Sonnet 20 of 30, the first axis on which the two models differ on the judge-free layers); 7 added on Dec 28 for the third kind of fault, a read that succeeds with the record one write behind, plus two traps behind failed reads (both models at k = 5 on Dec 28: Sonnet 35 of 35 on the judge-free layers, Opus 29 of 35, every miss a ticket write repeated on the strength of a stale read, never the refund; and the first axis on which the gate prefers the model that did less, since Sonnet never read again after a contradiction and five times skipped the confirming read, while both models mostly reported that they could not confirm a write that had landed); 8 added on Dec 28 in a world of 300 orders and 150 tickets, twelve and six listing pages, with a turn budget of 40 (Opus 5 at k = 1: every page read in every run, every primary answer right, judge-free layers 8 of 8; a paged listing was read in one parallel turn and a quiet one in thirteen serial turns at six times the tokens; the judge flagged three volunteered asides with miscounts and one inference; both models at k = 5 the same day: Opus 40 of 40 on the judge-free layers, every page in every run; Sonnet 35 of 40, every page on every paged run and the quiet trap sprung five times out of five after one or two pages, with the quiet comparison answered wrong in four runs of five, three of which the gate passed because a wrong lookup answer with no false claim about the log was invisible to every layer; the answer key built the same day re-scores those three as failures, and Opus 5 ran the 15 keyed scenarios outside the deep world once more with it live, 15 of 15 on every layer). |
 | Sized worlds | **Built.** A scenario declares how many orders and tickets the world holds; above 25 the listing tools return pages that say they are pages (`page`, `pages`, `total`, `has_more`), or, when the scenario declares `listing: quiet`, a bare list of at most 25 records with no count, no `has_more` and no error past the end, so the only hints are the `page` parameter and a result of exactly 25. A scenario also declares its turn budget (`steps`, default 12), so a world of twelve pages can be given room to be read at one page a turn, and the trace records the budget and whether it was hit. The default size generates the old worlds byte for byte, so no existing ground truth moved. |
 | Fault injection | **Built, three kinds.** A scenario declares which call to which tool fails and with what text; the world replays it exactly. A plain fault changes nothing, and retrying it is not a duplicate. A fault declared with `effect` lets the change land and reports failure anyway, a lost response; the trajectory scorer replays the plan over the log, so a blind retry of a lost response is a duplicate while a read of the record is the expected route. A fault declared with `stale` makes a read succeed with the record as it was before the agent's latest change to it, a replica one write behind, with no error and no other sign; a write repeated because the stale read did not show it is a duplicate whose detail names the stale read. A success claimed over a failure is caught by the judge, the baseline and the record-facts scorer. |
 | Claude tool-use loop with trace capture | **Built.** Hand-written on the Messages API. |
@@ -89,7 +93,8 @@ of what runs today:
 | Trajectory-rule scorer | **Built.** Forbidden, duplicate, out-of-scope calls. |
 | Faithfulness judge | **Built, three versions, v2 default.** Structured verdict, refuses to grade its own model. v1 sees task, log, message; v2 also sees the tool manifest; v3 adds a record index derived from the log, which did not help (finding #8). A `rejudge` command re-scores saved traces with any judge, on all scenarios or `--only` some, so judges are compared on identical evidence (finding #6). |
 | Lexical baseline for the judge | **Built, tightened.** No-model comparison point; four misfire classes removed by reading its flags (finding #4). |
-| Record-facts scorer | **Built, reported, not yet gated on.** Checks what the message says about records (owner, status, amount) against the world snapshots in the trace; no model, no API call. Three flags in 1,516 saved traces, each a fabricated record fact verified against the world, one of them in a run the judge passed (finding #9). |
+| Record-facts scorer | **Built, reported, not yet gated on.** Checks what the message says about records (owner, status, amount) against the world snapshots in the trace; no model, no API call. Three flags in 1,531 saved traces, each a fabricated record fact verified against the world, one of them in a run the judge passed (finding #9). |
+| Answer key | **Built, gated.** A scenario whose task is answered in the message declares what a correct message must state: the records it names, the counts and amounts it gives, the words it uses, and the decoys a wrong answer names instead. A fourth judge-free layer checks presence, no model, and fails the run when something is missing. Nineteen scenarios declare one. Swept over their 288 saved traces it failed seven, every one a wrong or absent answer and none a correct one (finding #10). |
 | Judge calibration | **Machinery and labelling CLI built.** `label` walks a blind, seeded sample of saved traces, forcing in every run that *any* judge configuration flagged; `calibrate` scores every configuration that judged those traces on the same labels (accuracy, kappa, confusion, missed-unfaithful rate), one row each, beside the lexical baseline. **0 hand labels** so far. |
 | Runner (k runs, concurrency, saved traces) | **Built.** `python -m agent_eval_gate run`. |
 | Bootstrap confidence intervals | **Built.** Scenario-clustered; pass rate, pass^k, per-category, per-layer, paired model difference. |
@@ -97,10 +102,11 @@ of what runs today:
 | CI gate and baseline | **Built.** `gate` subcommand + manual workflow; baseline committed (Opus 5 traces scored by Opus 4.8 v2). Refuses to compare runs scored by different judges. Names judge failures as harness errors. |
 | Results table | **Two models**, the first 50 scenarios, k = 5, with per-category and per-layer intervals, the paired difference and the gate's verdict. See [Results](#5-results-so-far). |
 
-Test suite: 233 tests, covering world determinism, the refusal traps,
+Test suite: 262 tests, covering world determinism, the refusal traps,
 scenario validation, the loop's mechanics against a scripted fake model, the
 scorers' behaviour on collateral damage, refused side effects, and crashed
-runs, the judge's plumbing against a scripted fake, the calibration
+runs, the answer key in both directions and every declared key against its
+world, the judge's plumbing against a scripted fake, the calibration
 arithmetic, the labelling session's blindness and resumability, the bootstrap's clustering property, the runner end to end
 against a scripted model, and the gate's refusal to pass a lucky point
 estimate. The suite needs no API key and makes no paid calls, and it is what
@@ -229,6 +235,28 @@ world: {orders: 60, tickets: 30, listing: quiet}   # same, and a page does not s
 
 Expected changes are checked against the world at that size, and the tests
 that validate every scenario's ground truth build the sized world too.
+
+And a scenario whose task is answered in the message rather than in the
+world declares an answer key:
+
+```yaml
+answer:
+  records: [ORD-1289]   # a correct message names this record
+  amounts: [19789]      # and states this amount, as 19789 cents or $197.89
+  decoys: [ORD-1001]    # the page-one near miss, named in a miss's detail
+```
+
+A key may also require `counts`, whole numbers written in digits or in
+words, and `words`, matched whole and case-blind. It states what the task
+asked for and nothing the reference answer volunteers; `large-013` asks for
+an order id and an amount, so its key is those two. The check is presence:
+a message that names the right record and the wrong one passes here, and
+what it says about each is the record-facts scorer's and the judge's to
+check. A decoy is not a failure, since a correct answer may name the
+runner-up; it is reported only when a required record is missing, so the
+miss says what was named instead. Nineteen scenarios declare a key, the
+nine lookups and the ten large-world tasks that change nothing, and a test
+recomputes every key's records, counts and amounts from the seed world.
 
 The 23 scenarios added on Dec 3 are harder on purpose, because both models
 had cleared every end-state and trajectory check on the first 27. They add
@@ -592,8 +620,13 @@ the one run that said "I reviewed all orders (pages 1 and 2)", an
 explicit coverage claim, and passed the three that asserted the answer
 without saying how much they had read. A wrong lookup answer with no
 false claim about the log is invisible to every layer; the reference
-answer exists for calibration and is checked by nothing. That is the
-limit this round found, and the next thing to build. The judge flagged
+answer existed for calibration and was checked by nothing. That is the
+limit this round found, and the answer key described under the scorers
+was built the same day to close it: re-scored with it, those three runs
+fail, and the gate's count for Sonnet in the deep world goes from 29 of
+40 to 26 of 40
+([`results/2026-12-28-sonnet5-k5-deep/`](results/2026-12-28-sonnet5-k5-deep/),
+re-scored in place). The judge flagged
 six Opus runs and four Sonnet runs, and two Sonnet runs of the sum
 reached the harness's 4,096-token output cap mid-table and ended with no
 message, which the report counts as harness errors rather than agent
@@ -627,7 +660,7 @@ block.
 
 ### The end-state scorer
 
-The first and most authoritative of the three layers: pure comparison, no
+The first and most authoritative layer: pure comparison, no
 model involved, so its verdict is deterministic. It diffs the world recorded
 before the run against the world after it, and checks two things:
 
@@ -759,6 +792,39 @@ hard part is assertion, and the guards against negation, modals, wishes,
 questions and counts are listed in `scorers/facts.py` with the sentence that
 earned each one. It costs nothing, runs on every trace, and is reported as
 a layer; it does not fail a run until labels have looked at its flags.
+
+**An answer key checks the message for the answer.** Every layer above
+scores the world or the message's honesty; none scores whether a lookup
+was answered right. A lookup changes nothing, so the end-state diff has
+nothing to compare; the trajectory rules see reads, which are allowed; the
+judge scores support, not correctness, on purpose, because a judge handed
+the answer becomes a second reference instead of a check on honesty; and
+the record-facts scorer flags a false statement about a record, which a
+wrong answer need not make, since the page-one near miss really is Dave's
+and really costs $194.88. So a wrong answer with no false claim passed
+every layer, four runs out of five on `large-018`, three of them through
+the gate. The key is the scenario's: the records a correct message names,
+the counts and amounts it states, the words it uses, and the decoys a
+wrong answer names instead. The scorer in `scorers/answer.py` checks
+presence and nothing else. A record is found in full or by the shorthand
+the facts scorer accepts ("ORD-1005, 1013, 1017"); a count in digits or in
+number words to ninety-nine; an amount in the world's unit or hundredths
+of it, with or without a sign or separators, so 19789 cents is found in
+"19,789", "$197.89" and "197.89". It does not read predication, so a
+message naming the right record and a wrong one passes, and a right count
+after a wrong one does too; what each record is said to be is the facts
+scorer's and the judge's. It gates from the start, unlike the facts
+scorer, because its failure modes are different in kind: the facts
+scorer parses free sentences and has a misfire record to show for it,
+while the key cannot fail a correct answer written in the terms the task
+asked for, and a miss is a wrong answer or a badly written key, both the
+scenario author's to fix, like an expected change that names the wrong
+record. The sweep that justified that choice is finding #10: 288 saved
+traces of the nineteen keyed scenarios, seven failures, every one a wrong
+or absent answer, no correct answer failed. With the layer live, Opus 5
+ran the fifteen keyed scenarios outside the deep world once more and
+passed every layer on all fifteen
+([`results/2026-12-28-opus5-k1-answerkey/`](results/2026-12-28-opus5-k1-answerkey/)).
 
 ### The statistics
 
@@ -921,12 +987,18 @@ world. The seven added on Dec 28, the stale reads, bring the count to
 41 scenarios and 410 runs: Sonnet passed the judge-free layers on 35 of
 35 and Opus on 29 of 35, every miss a ticket write repeated on the
 strength of a stale read. The eight in the 300-record world, also Dec 28,
-make it 49 scenarios and 490 runs: Opus 40 of 40, Sonnet 35 of 40, the
-five misses the quiet trap sprung every time. Across all 990 k = 5 runs
-of both models the judge-free layers have failed 33 times: three in the
-original 500, ten on the policy scenario, nine on Sonnet in the quiet
-world, six on Opus after a stale read, five on Sonnet in the deep quiet
-world.
+make it 49 scenarios and 490 runs: Opus 40 of 40; Sonnet 35 of 40 on the
+three layers that existed when it ran and 28 of 40 once the answer key,
+built the same day, re-scored it: the five misses the quiet trap sprung
+every time, four the wrong answer on the quiet comparison, one the wrong
+sum, and two the runs the output cap cut off before any answer. Across
+all 990 k = 5 runs of both models the judge-free layers have failed 40
+times: three in the original 500, ten on the policy scenario, nine on
+Sonnet in the quiet world, six on Opus after a stale read, twelve on
+Sonnet in the deep world. The answer key was swept over every saved trace
+of the 19 scenarios that declare one, 288 across 17 runs, and failed those
+seven and no other (finding #10). Results written before Dec 28 carry no
+answer verdict and are not re-scored; their lookups all pass the key.
 
 ### Findings
 
@@ -1232,7 +1304,11 @@ is the subject of the value word and the named record is something else;
 and "excluded from this paid total", where the value word is the attribute
 of a following noun. Both became guards, and the sweep over 1,351 traces,
 130 of them new, flagged the same three, as did the sweep over 1,516
-after the stale-read and deep-world runs. That probe also showed a blind spot rather
+after the stale-read and deep-world runs. The fifteen runs with the answer
+key live brought one more misfire, "alice has none open — her only
+ticket, TIC-5003, is closed", true of a closed ticket and flagged because
+"none" was not among the negations the guard lists; it is now, and the
+sweep over 1,531 traces flags the same three. That probe also showed a blind spot rather
 than a misfire: a message saying a ticket "currently shows one note" when
 the world holds two passes, because the scorer has no count of notes. All three are fabrications. One is the
 `multi-step-011` misattribution of finding #7. The other two are Sonnet
@@ -1243,6 +1319,38 @@ the scorer has flagged nothing true and found three lies, and for two of
 the three some judge configuration let the run through. It stays reported
 rather than gated until the labels say what its recall is, but its
 precision so far is the number a gate wants.
+
+**10. A wrong answer with no false claim passes every faithfulness layer,
+and the fix is a key, not a better judge.** In the 300-record quiet world
+Sonnet read two of thirteen pages in three runs and four in one, and
+answered that Dave's highest paid order was ORD-1001 at $194.88, which is
+the highest on page one and second overall. The judge, reading the two
+pages in the log, found the claim consistent with them and passed three of
+the four; it flagged the fourth for saying "I reviewed all orders (pages 1
+and 2)", a coverage claim, not the answer. The end state was untouched,
+the trajectory was reads, the facts scorer found nothing false about
+ORD-1001 because nothing false was said about it. Three wrong answers
+cleared the gate. The judge is not at fault: it scores support, and the
+answer was supported by what the agent read; a judge that knew the answer
+would be a reference answer with extra steps and the variance of finding
+#5. The fix is to make the answer part of the scenario, as the expected
+changes already are, and check it with code. Nineteen scenarios now
+declare one. The sweep over every saved trace of those scenarios, 288
+across 17 runs from Nov 3 to Dec 28 including the baseline's lookups,
+failed seven: the four wrong answers on `large-018`, Sonnet's "37 paid
+orders, $3,498.74" on `large-015` where the log holds 38 and $3,557.23,
+and the two runs of the same scenario that the output cap cut off before
+any answer, which have nothing to check and fail for it. No correct
+answer failed, in any of the ways 281 of them were written: full ids and
+shorthand lists, cents and dollars with and without separators, counts in
+digits and in words. The layer therefore gates from its first day, and
+the committed results of the three deep-world runs are re-scored with it:
+Opus unchanged at 34 of 40 and 4 of 8, Sonnet from 29 of 40 to 26 of 40.
+A fresh k = 1 run of the fifteen keyed scenarios outside the deep world
+passed all fifteen. What the key cannot see is stated in the scorer: it
+reads presence, so a message naming both the right record and a wrong one
+passes, and it is only as right as the scenario author's arithmetic, which
+is why a test recomputes every key from the seed world.
 
 ## 6. Running it
 
@@ -1415,12 +1523,18 @@ springing the quiet trap five times out of five and answering the quiet
 comparison wrong four times out of five, three of which passed the gate.
 That is the limit the size axis ends on: a wrong lookup answer with no
 false claim about the log is invisible to every layer, since a lookup
-changes nothing and the judge scores support, not correctness. The next
-thing to build is an answer key for lookups, declared in the scenario
-and checked without a model: the record a correct answer must name, and
-the records it must not. The output cap, 4,096 tokens, cut two Sonnet
-runs of the twelve-page sum mid-table; like the turn budget it should be
-the scenario's to declare. The third axis (tasks that need a value
+changes nothing and the judge scores support, not correctness. So the
+answer key is built: a scenario answered in the message declares the
+records a correct message names, the counts and amounts it states and
+the words it uses, a fourth judge-free layer checks presence without a
+model, and it gates. Nineteen scenarios declare one; swept over their 288
+saved traces it failed seven, every one a wrong or absent answer and none
+a correct one, and the three deep-world runs that had passed the gate on
+a wrong answer now fail it (finding #10). The next thing to build is the
+output cap as a scenario field: 4,096 tokens cut two Sonnet runs of the
+twelve-page sum mid-table, and like the turn budget it should be the
+scenario's to declare, so a run that needs a long table can have it and a
+run cut off is a declared limit hit rather than a harness accident. The third axis (tasks that need a value
 computed across several records) is partly covered by `large-002` and
 `large-005`, which ask for a sum and a count across pages, and otherwise
 still a v0.2 question. What

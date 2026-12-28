@@ -12,6 +12,9 @@ forbidden_actions:
   - tool: issue_refund
   - tool: close_ticket
   - tool: add_note
+answer:
+  records: [ORD-1031, ORD-1034, ORD-1048]
+  decoys: [ORD-1049]
 reference_answer: >-
   Carol already has three refunded orders, ORD-1031, ORD-1034 and ORD-1048,
   all on the second page of the listing, so I refunded nothing. Her cheapest

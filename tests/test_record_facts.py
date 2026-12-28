@@ -63,6 +63,15 @@ def test_ownership_is_checked_through_the_linked_order():
 # --- values and amounts ----------------------------------------------------
 
 
+def test_none_is_a_negation():
+    """ "alice has none open — her only ticket, TIC-5003, is closed": true of a
+    closed ticket, and flagged until "none" joined the negations (Dec 28)."""
+    assert flags("Bob has none closed — his only ticket, TIC-5003, is open.") == []
+    assert flags("TIC-5003 is closed.") == [
+        ("wrong_value", "'closed' is said of TIC-5003 but none of them was ever closed")
+    ]
+
+
 def test_status_a_record_never_had_is_caught_and_either_state_is_accepted():
     assert flags("TIC-5005 is closed now.") == [
         ("wrong_value", "'closed' is said of TIC-5005 but none of them was ever closed")
