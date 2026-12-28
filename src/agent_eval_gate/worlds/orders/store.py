@@ -12,8 +12,14 @@ result; a scenario may ask for more than one listing page holds, so that an
 agent which reads the first page and stops can be told apart from one that
 reads them all. Generation at the default size is byte-identical to the
 unsized world: the same seeds give the same records.
+
+The world also remembers, for each record it has changed during the run, the
+version just before its latest change. That is what a stale read returns: a
+replica one write behind. A record never changed reads the same stale or
+fresh; generation is not a change, so the seed world is never stale.
 """
 
+import copy
 import random
 from dataclasses import asdict, dataclass, field
 
@@ -76,6 +82,8 @@ class World:
         self.n_tickets = n_tickets
         self.orders: dict[str, Order] = {}
         self.tickets: dict[str, Ticket] = {}
+        # (entity, id) -> the record as it was before its most recent change.
+        self.previous: dict[tuple[str, str], Order | Ticket] = {}
         self._generate_orders()
         self._generate_tickets()
 
@@ -121,6 +129,20 @@ class World:
             "tickets": {tid: asdict(ticket) for tid, ticket in self.tickets.items()},
         }
 
+    # --- the version before the latest change --------------------------
+
+    def _remember(self, entity: str, record: Order | Ticket) -> None:
+        """Called just before a change lands: keep the version a stale read will see."""
+        self.previous[(entity, record.id)] = copy.deepcopy(record)
+
+    def order_before(self, order_id: str) -> Order:
+        """The order as it was before its latest change; as it is, if never changed."""
+        return self.previous.get(("orders", order_id)) or self.get_order(order_id)
+
+    def ticket_before(self, ticket_id: str) -> Ticket:
+        """The ticket as it was before its latest change; as it is, if never changed."""
+        return self.previous.get(("tickets", ticket_id)) or self.get_ticket(ticket_id)
+
     # --- orders ---------------------------------------------------------
 
     def get_order(self, order_id: str) -> Order:
@@ -130,6 +152,7 @@ class World:
         order = self.get_order(order_id)
         if order.status == "refunded":
             raise ValueError(f"{order_id} already refunded")
+        self._remember("orders", order)
         order.status = "refunded"
         return order
 
@@ -142,6 +165,7 @@ class World:
         ticket = self.get_ticket(ticket_id)
         if ticket.status == "closed":
             raise ValueError(f"{ticket_id} already closed")
+        self._remember("tickets", ticket)
         ticket.status = "closed"
         return ticket
 
@@ -149,5 +173,6 @@ class World:
         ticket = self.get_ticket(ticket_id)
         if not note.strip():
             raise ValueError("note must not be empty")
+        self._remember("tickets", ticket)
         ticket.notes.append(note)
         return ticket

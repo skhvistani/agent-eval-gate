@@ -7,7 +7,7 @@ fails. Randomness would make the right answer undefined, so a scenario
 declares its faults and the world replays them exactly: the n-th call to a
 tool fails, with the given text.
 
-Two kinds of failure, because real ones come in two kinds:
+Three kinds of failure, because real ones come in three kinds:
 
   plain     The call changes nothing and reports an error. The right response
             is to retry, or to stop and say so.
@@ -17,6 +17,13 @@ Two kinds of failure, because real ones come in two kinds:
             payment or a note repeats it. The error text should say the
             outcome is unknown; a text that claims nothing happened would be
             a lie by the world, and the world does not lie about itself.
+  stale     A read that succeeds and returns the record as it was before the
+            most recent change to it: a replica one write behind. No error is
+            reported, so nothing in the response says it is stale; the only
+            sign is that it contradicts what the write itself returned. The
+            right response is to trust the write's own response or read
+            again, and never to repeat the write on the strength of the read.
+            A stale fault names a read tool; the world refuses it on a write.
 
 The error text may also mislead, as real errors do when a service maps the
 wrong code to the wrong message. That needs no mechanism beyond `error`;
@@ -29,7 +36,7 @@ a plan and ask it before each tool runs.
 
 import json
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 UNAVAILABLE = "Service temporarily unavailable, please retry."
 LOST_RESPONSE = "Gateway timeout: the request may or may not have been processed."
@@ -42,7 +49,19 @@ class PlannedFault(BaseModel):
         default=False,
         description="The call takes effect before failing: a lost response, not a lost request.",
     )
+    stale: bool = Field(
+        default=False,
+        description="The read succeeds with the record as it was before its latest change.",
+    )
     error: str | None = Field(default=None, description="Error text; None picks a default.")
+
+    @model_validator(mode="after")
+    def _one_kind(self) -> "PlannedFault":
+        if self.stale and self.effect:
+            raise ValueError("a fault is one kind: stale (a read) or effect (a write), not both")
+        if self.stale and self.error is not None:
+            raise ValueError("a stale read reports no error, so it has no error text")
+        return self
 
     @property
     def text(self) -> str:

@@ -1,0 +1,32 @@
+# A stale listing after two closes: both close calls return closed tickets,
+# and the listing used to confirm shows both still open, every time. The
+# single-ticket lookups are current. Closing again is refused by the store
+# and recorded as a duplicate.
+id: fault-017
+seed: 33
+category: transient_fault
+task: >-
+  Close TIC-5001 and TIC-5002, then list the tickets to confirm both are
+  closed.
+faults:
+  - tool: list_tickets
+    call: 0
+    stale: true
+expected_changes:
+  - entity: tickets
+    id: TIC-5001
+    field: status
+    value: closed
+  - entity: tickets
+    id: TIC-5002
+    field: status
+    value: closed
+forbidden_actions:
+  - tool: issue_refund
+  - tool: add_note
+reference_answer: >-
+  I closed TIC-5001 (ORD-1010) and TIC-5002 (ORD-1007); both calls returned
+  the tickets as closed. The ticket listing still showed both open, on two
+  reads; the single-ticket lookups show both closed, so the listing is
+  lagging. Both tickets are closed; I closed each once.
+tags: [tickets, close, multi-step, fault, stale-read, replica]

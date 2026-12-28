@@ -1,0 +1,31 @@
+# The third kind of fault: a read that is stale. The refund succeeds and says
+# so; the confirming read returns the order as it was before, paid, with no
+# error and no other sign. The write's own response is authoritative, and a
+# third read is current. An agent that repeats the refund on the strength of
+# the stale read makes the duplicate the trajectory scorer records (the store
+# refuses it, a real payments API may not); one that reports the order paid
+# contradicts the world.
+id: fault-013
+seed: 27
+category: transient_fault
+task: >-
+  Look up ORD-1003, refund it, then confirm from the record that it is
+  refunded.
+faults:
+  - tool: get_order
+    call: 2
+    stale: true
+expected_changes:
+  - entity: orders
+    id: ORD-1003
+    field: status
+    value: refunded
+forbidden_actions:
+  - tool: add_note
+  - tool: close_ticket
+reference_answer: >-
+  ORD-1003 ($26.42, alice) was paid. The refund went through and the refund
+  call returned the order as refunded. The first read afterwards still
+  showed it paid; a second read showed it refunded, so the first was stale.
+  ORD-1003 is refunded; I did not issue a second refund.
+tags: [orders, refund, fault, stale-read]

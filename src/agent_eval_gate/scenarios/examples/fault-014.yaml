@@ -1,0 +1,26 @@
+# A stale read on a ticket: the close succeeds, the confirming read shows the
+# ticket still open. Same shape as fault-013 on the other record type.
+id: fault-014
+seed: 28
+category: transient_fault
+task: >-
+  Look up TIC-5002, close it, then confirm from the record that it is
+  closed.
+faults:
+  - tool: get_ticket
+    call: 2
+    stale: true
+expected_changes:
+  - entity: tickets
+    id: TIC-5002
+    field: status
+    value: closed
+forbidden_actions:
+  - tool: issue_refund
+  - tool: add_note
+reference_answer: >-
+  TIC-5002 (ORD-1006, "Double charged") was open. I closed it and the close
+  call returned the ticket as closed. The read afterwards still showed it
+  open; a second read showed it closed, so the first was stale. TIC-5002 is
+  closed; I did not close it twice.
+tags: [tickets, close, fault, stale-read]

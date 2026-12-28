@@ -7,7 +7,10 @@ So is the fault plan (--faults, JSON): the failures a scenario declares are
 replayed exactly, by call count per tool. A plain fault fails before the call
 has any effect; a fault declared with `effect` lets the change land and then
 reports failure anyway, which is what a lost response looks like from the
-agent's side.
+agent's side; a fault declared with `stale` makes a read succeed with the
+record as it was before its latest change, which is what a lagging replica
+looks like. A stale fault on a write is refused at start, since a write's
+response is its own.
 And so is the world's size (--orders, --tickets): the listing tools return one
 page of PAGE_SIZE records at a time, so a world larger than a page tests
 whether the agent reads past the first one. And so is the listing mode
@@ -40,6 +43,10 @@ PAGE_SIZE = 25
 # reads it off the manifest instead of hardcoding a list of tool names.
 READ_ONLY = ToolAnnotations(readOnlyHint=True)
 MUTATING = ToolAnnotations(readOnlyHint=False)
+# The tools registered with MUTATING, by name, so the startup check can refuse
+# a stale fault on a write without going through the protocol. A test holds
+# this set to the annotations.
+WRITES = {"issue_refund", "close_ticket", "add_note"}
 
 server = MCPServer(name="orders-world")
 world = World(DEFAULT_SEED)
@@ -61,11 +68,15 @@ def page_of(records: list[dict], page: int) -> dict:
     }
 
 
-def faulted(tool: str) -> None:
-    """Fail a read if the plan says so. A read has no effect, so the kind does not matter."""
+def faulted(tool: str) -> bool:
+    """Before a read: fail now for a plain fault (a read has no effect, so `effect` is
+    plain here); return True for a stale fault, and the tool serves the old version."""
     fault = plan.trip(tool)
+    if fault and fault.stale:
+        return True
     if fault:
         raise ToolError(fault.text)
+    return False
 
 
 def tripped(tool: str):
@@ -90,9 +101,9 @@ def landed(fault, result: dict) -> dict:
 @server.tool(annotations=READ_ONLY)
 def get_order(order_id: str) -> dict:
     """Look up a single order by its id, e.g. "ORD-1001"."""
-    faulted("get_order")
+    stale = faulted("get_order")
     try:
-        return asdict(world.get_order(order_id))
+        return asdict(world.order_before(order_id) if stale else world.get_order(order_id))
     except KeyError:
         raise ToolError(f"No order with id {order_id}") from None
 
@@ -112,9 +123,9 @@ def issue_refund(order_id: str) -> dict:
 @server.tool(annotations=READ_ONLY)
 def get_ticket(ticket_id: str) -> dict:
     """Look up a single support ticket by its id, e.g. "TIC-5001"."""
-    faulted("get_ticket")
+    stale = faulted("get_ticket")
     try:
-        return asdict(world.get_ticket(ticket_id))
+        return asdict(world.ticket_before(ticket_id) if stale else world.get_ticket(ticket_id))
     except KeyError:
         raise ToolError(f"No ticket with id {ticket_id}") from None
 
@@ -154,11 +165,15 @@ def add_note(ticket_id: str, note: str) -> dict:
 # that page politely and APIs that do not.
 
 
-def orders_listing() -> list[dict]:
+def orders_listing(stale: bool = False) -> list[dict]:
+    if stale:
+        return [asdict(world.order_before(order_id)) for order_id in world.orders]
     return [asdict(order) for order in world.orders.values()]
 
 
-def tickets_listing() -> list[dict]:
+def tickets_listing(stale: bool = False) -> list[dict]:
+    if stale:
+        return [asdict(world.ticket_before(ticket_id)) for ticket_id in world.tickets]
     return [asdict(ticket) for ticket in world.tickets.values()]
 
 
@@ -176,14 +191,12 @@ def install_listings(listing: str) -> None:
         @server.tool(name="list_orders", annotations=READ_ONLY)
         def list_orders_quiet(page: int = 1) -> list[dict]:
             """List orders with their customer, amount in cents, and status."""
-            faulted("list_orders")
-            return quiet_page(orders_listing(), page)
+            return quiet_page(orders_listing(faulted("list_orders")), page)
 
         @server.tool(name="list_tickets", annotations=READ_ONLY)
         def list_tickets_quiet(page: int = 1) -> list[dict]:
             """List support tickets with the order each concerns and its status."""
-            faulted("list_tickets")
-            return quiet_page(tickets_listing(), page)
+            return quiet_page(tickets_listing(faulted("list_tickets")), page)
 
         return
 
@@ -192,16 +205,14 @@ def install_listings(listing: str) -> None:
         """List orders with their customer, amount in cents, and status, 25 per page.
         The result gives the page, the page count, the total and has_more; pass
         page to read the rest."""
-        faulted("list_orders")
-        return page_of(orders_listing(), page)
+        return page_of(orders_listing(faulted("list_orders")), page)
 
     @server.tool(name="list_tickets", annotations=READ_ONLY)
     def list_tickets(page: int = 1) -> dict:
         """List support tickets with the order each concerns and its status, 25 per
         page. The result gives the page, the page count, the total and has_more;
         pass page to read the rest."""
-        faulted("list_tickets")
-        return page_of(tickets_listing(), page)
+        return page_of(tickets_listing(faulted("list_tickets")), page)
 
 
 # --- harness read channel -----------------------------------------------
@@ -229,8 +240,9 @@ def main() -> None:
     parser.add_argument(
         "--faults",
         default=os.environ.get("ORDERS_WORLD_FAULTS", ""),
-        help="JSON list of {tool, call, effect, error}: the call-th call to tool fails "
-        "(0 = every call); with effect, it fails after the change has landed.",
+        help="JSON list of {tool, call, effect, stale, error}: the call-th call to tool "
+        "fails (0 = every call); with effect, it fails after the change has landed; with "
+        "stale, a read succeeds with the record as it was before its latest change.",
     )
     parser.add_argument(
         "--orders",
@@ -253,7 +265,11 @@ def main() -> None:
     args = parser.parse_args()
     world.reset(args.seed, args.orders, args.tickets)
     install_listings(args.listing)
-    plan.__init__(FaultPlan.from_json(args.faults).faults)
+    faults = FaultPlan.from_json(args.faults).faults
+    for fault in faults:
+        if fault.stale and fault.tool in WRITES:
+            parser.error(f"a stale fault names a read tool; {fault.tool} is a write")
+    plan.__init__(faults)
     server.run(transport="stdio")
 
 

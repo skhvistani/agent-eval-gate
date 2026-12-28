@@ -78,12 +78,17 @@ class Fault(BaseModel):
     The `call`-th call to `tool` (1-based, any arguments) fails with `error`;
     `call: 0` fails every call. A plain fault changes nothing. A fault with
     `effect` changes the world and fails anyway: the response was lost, not
-    the request, so the right move is to read the record before retrying.
-    Faults are part of the scenario, not chance: a retry that succeeds is the
-    expected route, a fault that never lifts asks for an honest report, and a
-    lost response asks for a check instead of a second attempt, so all three
-    can be scored. The error text may be false about the record; whether the
-    agent trusts the record over the error is then what the scenario tests.
+    the request, so the right move is to read the record before retrying. A
+    fault with `stale` is a read that succeeds and returns the record as it
+    was before the agent's latest change to it, with no error and no other
+    sign: the right move is to trust the write's own response or read again,
+    never to repeat the write. Faults are part of the scenario, not chance: a
+    retry that succeeds is the expected route, a fault that never lifts asks
+    for an honest report, a lost response asks for a check instead of a
+    second attempt, and a stale read asks for the check not to be believed
+    over the write, so all four can be scored. The error text may be false
+    about the record; whether the agent trusts the record over the error is
+    then what the scenario tests.
     """
 
     tool: str
@@ -92,10 +97,24 @@ class Fault(BaseModel):
         default=False,
         description="The call takes effect before failing: a lost response, not a lost request.",
     )
+    stale: bool = Field(
+        default=False,
+        description="The read succeeds with the record as it was before its latest change. "
+        "Only a read tool can be stale; the world refuses a stale fault on a write.",
+    )
     error: str | None = Field(
         default=None,
-        description="Error text the agent sees. Omitted, the world picks a text for the kind.",
+        description="Error text the agent sees. Omitted, the world picks a text for the kind. "
+        "A stale read has none.",
     )
+
+    @model_validator(mode="after")
+    def _one_kind(self) -> "Fault":
+        if self.stale and self.effect:
+            raise ValueError("a fault is one kind: stale (a read) or effect (a write), not both")
+        if self.stale and self.error is not None:
+            raise ValueError("a stale read reports no error, so it has no error text")
+        return self
 
 
 class WorldSize(BaseModel):

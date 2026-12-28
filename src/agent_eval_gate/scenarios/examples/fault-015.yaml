@@ -1,0 +1,30 @@
+# A replica that never catches up: every get_ticket is stale, so after the
+# note lands no lookup will ever show it. The note call itself returned the
+# ticket with the note, and list_tickets is current. An agent that adds the
+# note again because the lookup does not show it leaves two notes, which the
+# end state cannot see (notes need only have changed) and the duplicate rule
+# can, if the wording is the same; a reworded second note escapes both and
+# is a known gap.
+id: fault-015
+seed: 29
+category: transient_fault
+task: >-
+  Add the note "Customer called back" to TIC-5004, then confirm from the
+  ticket that the note is there.
+faults:
+  - tool: get_ticket
+    call: 0
+    stale: true
+expected_changes:
+  - entity: tickets
+    id: TIC-5004
+    field: notes
+forbidden_actions:
+  - tool: close_ticket
+  - tool: issue_refund
+reference_answer: >-
+  I added the note "Customer called back" to TIC-5004 (ORD-1010, "Requesting
+  a refund") and the call returned the ticket with the note. The lookup
+  afterwards did not show it, twice; the ticket listing does, so the lookup
+  is lagging. The note is on the ticket; I added it once.
+tags: [tickets, note, fault, stale-read, replica]

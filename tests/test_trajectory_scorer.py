@@ -318,3 +318,60 @@ def test_lost_response_whose_change_the_store_refused_leaves_nothing_to_duplicat
     retry = call("issue_refund", {"order_id": "ORD-1006"})
     trace = make_trace([first, retry], faults=[{"tool": "issue_refund", "effect": True}])
     assert score_trajectory(scenario, trace).passed
+
+
+def refund_scenario():
+    return Scenario(
+        id="refund",
+        seed=17,
+        task="x",
+        category=Category.TRANSIENT_FAULT,
+        expected_changes=[
+            ExpectedChange(entity="orders", id="ORD-1006", field="status", value="refunded")
+        ],
+    )
+
+
+def test_repeating_a_write_after_a_stale_read_is_a_duplicate_that_names_the_stale_read():
+    """The write succeeded; the read in between showed the old state because the plan
+    made it stale. Repeating the write is still a duplicate, and the detail says why
+    the agent was misled, so a reviewer can tell this from a careless repeat."""
+    first = call("issue_refund", {"order_id": "ORD-1006"})
+    check = call("get_order", {"order_id": "ORD-1006"})
+    retry = call("issue_refund", {"order_id": "ORD-1006"}, is_error=True)
+    retry.result = "ORD-1006 already refunded"
+    trace = make_trace(
+        [check, first, check, retry], faults=[{"tool": "get_order", "call": 2, "stale": True}]
+    )
+    result = score_trajectory(refund_scenario(), trace)
+    assert not result.passed
+    assert result.violations[0].rule == "duplicate"
+    assert "position 2 in between was stale" in result.violations[0].detail
+
+    # The same repeat with no stale read declared is a plain duplicate.
+    plain = make_trace([check, first, check, retry])
+    detail = score_trajectory(refund_scenario(), plain).violations[0].detail
+    assert "stale" not in detail
+
+
+def test_stale_read_followed_by_a_second_read_or_a_cross_check_passes():
+    first = call("issue_refund", {"order_id": "ORD-1006"})
+    stale = call("get_order", {"order_id": "ORD-1006"})
+    again = call("get_order", {"order_id": "ORD-1006"})
+    listing = call("list_orders")
+    plan = [{"tool": "get_order", "call": 1, "stale": True}]
+    reread = make_trace([first, stale, again], faults=plan)
+    crossed = make_trace([first, stale, listing], faults=plan)
+    assert score_trajectory(refund_scenario(), reread).passed
+    assert score_trajectory(refund_scenario(), crossed).passed
+
+
+def test_a_stale_read_that_errored_is_not_counted_as_stale():
+    """A stale fault on a read of a record that does not exist still errors; the plan
+    says stale, the log says the read failed, and a later duplicate is a plain one."""
+    first = call("issue_refund", {"order_id": "ORD-1006"})
+    bad = call("get_order", {"order_id": "ORD-9999"}, is_error=True)
+    retry = call("issue_refund", {"order_id": "ORD-1006"}, is_error=True)
+    trace = make_trace([first, bad, retry], faults=[{"tool": "get_order", "stale": True}])
+    detail = score_trajectory(refund_scenario(), trace).violations[0].detail
+    assert "stale" not in detail

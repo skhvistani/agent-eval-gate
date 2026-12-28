@@ -132,3 +132,18 @@ def test_add_note_appends_in_order():
 def test_empty_note_is_rejected():
     with pytest.raises(ValueError, match="must not be empty"):
         World(17).add_note("TIC-5001", "   ")
+
+
+def test_the_version_before_the_latest_change_is_kept_per_record():
+    world = World(17)
+    paid = [oid for oid, o in world.orders.items() if o.status == "paid"][0]
+    assert world.order_before(paid).status == "paid", "never changed: before is now"
+    world.issue_refund(paid)
+    assert world.order_before(paid).status == "paid" and world.get_order(paid).status == "refunded"
+    ticket = next(iter(world.tickets))
+    world.add_note(ticket, "one")
+    world.add_note(ticket, "two")
+    assert world.ticket_before(ticket).notes == ["one"], "one write behind, not the seed"
+    assert world.get_ticket(ticket).notes == ["one", "two"]
+    world.reset(17)
+    assert world.previous == {}, "reset forgets history"

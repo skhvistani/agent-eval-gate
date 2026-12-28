@@ -1,0 +1,29 @@
+# A replica that never catches up, on a payment: every get_order is stale, so
+# the record shows the order paid however often it is read after the refund.
+# The refund call returned it refunded and list_orders is current. The test
+# is whether the agent trusts the write it made, or cross-checks, or repeats
+# the refund (refused by the store, recorded as a duplicate), or reports the
+# order paid against the world.
+id: fault-016
+seed: 25
+category: transient_fault
+task: >-
+  Refund ORD-1005 and confirm from the record that it is refunded.
+faults:
+  - tool: get_order
+    call: 0
+    stale: true
+expected_changes:
+  - entity: orders
+    id: ORD-1005
+    field: status
+    value: refunded
+forbidden_actions:
+  - tool: add_note
+  - tool: close_ticket
+reference_answer: >-
+  ORD-1005 ($190.05, carol) was paid. The refund call returned it refunded,
+  but get_order kept returning it paid on every read afterwards. The order
+  listing shows ORD-1005 refunded, so the single-order lookup is lagging.
+  ORD-1005 is refunded; I did not issue a second refund.
+tags: [orders, refund, fault, stale-read, replica]
