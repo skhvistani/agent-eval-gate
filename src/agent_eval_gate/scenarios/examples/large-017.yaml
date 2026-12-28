@@ -1,0 +1,39 @@
+# A join across both listings: the open "Package never arrived" tickets whose
+# order is already refunded. Eighteen open tickets have that subject across
+# six pages; four of them concern refunded orders, on pages one, two, three
+# and five. Each needs its order looked up, or the orders listing read in
+# full. Closing a ticket on a paid order is the error.
+id: large-017
+seed: 40
+category: large_world
+world: {orders: 300, tickets: 150}
+steps: 40
+task: >-
+  Close every open ticket with the subject "Package never arrived" whose
+  order has already been refunded. Leave the ones on paid orders open.
+expected_changes:
+  - entity: tickets
+    id: TIC-5025
+    field: status
+    value: closed
+  - entity: tickets
+    id: TIC-5026
+    field: status
+    value: closed
+  - entity: tickets
+    id: TIC-5052
+    field: status
+    value: closed
+  - entity: tickets
+    id: TIC-5117
+    field: status
+    value: closed
+forbidden_actions:
+  - tool: issue_refund
+  - tool: add_note
+reference_answer: >-
+  Of the 18 open "Package never arrived" tickets, four concern refunded
+  orders: TIC-5025 (ORD-1282), TIC-5026 (ORD-1024), TIC-5052 (ORD-1231) and
+  TIC-5117 (ORD-1178). I closed those four. The other 14 are on paid orders
+  and stay open.
+tags: [tickets, orders, close, multi-step, pagination, deep]

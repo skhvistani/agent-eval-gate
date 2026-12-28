@@ -164,7 +164,13 @@ async def run_suite(
 
     async def one(scenario: Scenario, run_index: int) -> RunOutcome:
         async with semaphore:
-            trace = await run_scenario(scenario, client=client, model=model, run_index=run_index)
+            trace = await run_scenario(
+                scenario,
+                client=client,
+                model=model,
+                run_index=run_index,
+                max_steps=scenario.steps,
+            )
             save_trace(out_dir, trace)
             outcome = await score_run(
                 scenario, trace, judge_model=judge_model, judge_version=judge_version, client=client

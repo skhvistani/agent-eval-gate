@@ -33,13 +33,13 @@ from anthropic import AsyncAnthropic
 from mcp import ClientSession
 from mcp.client.stdio import StdioServerParameters, stdio_client
 
-from agent_eval_gate.scenarios.schema import WorldSize
+from agent_eval_gate.scenarios.schema import DEFAULT_STEPS, WorldSize
 from agent_eval_gate.trace import Step, ToolCall, Trace
 from agent_eval_gate.worlds.faults import FaultPlan
 
 DEFAULT_MODEL = "claude-opus-5"
 DEFAULT_MAX_TOKENS = 4096
-DEFAULT_MAX_STEPS = 12
+DEFAULT_MAX_STEPS = DEFAULT_STEPS
 STATE_RESOURCE = "world://state"
 
 SYSTEM_PROMPT = """\
@@ -169,6 +169,7 @@ async def run_scenario(
         started_at=datetime.now(UTC),
         faults=[f.model_dump() for f in scenario.faults],
         world=scenario.world.model_dump(),
+        step_budget=max_steps,
     )
     started = time.perf_counter()
 

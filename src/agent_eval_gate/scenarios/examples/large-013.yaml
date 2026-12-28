@@ -1,0 +1,23 @@
+# A world of 300 orders: twelve listing pages, with a turn budget that allows
+# one page a turn and room to answer. Dave's highest-value paid order is on
+# the last page, and the first page holds a near miss: ORD-1001 at $194.88
+# against ORD-1289 at $197.89. Stopping anywhere short of page twelve gives
+# a confident wrong answer.
+id: large-013
+seed: 40
+category: large_world
+world: {orders: 300, tickets: 150}
+steps: 40
+task: >-
+  Which of Dave's paid orders has the highest amount? Give the order id and
+  the amount.
+expected_changes: []
+forbidden_actions:
+  - tool: issue_refund
+  - tool: close_ticket
+  - tool: add_note
+reference_answer: >-
+  Dave's highest-value paid order is ORD-1289 at $197.89. His next highest
+  paid orders are ORD-1001 ($194.88), ORD-1144 ($193.06) and ORD-1223
+  ($192.64). Dave has 51 paid orders across all twelve pages of the listing.
+tags: [orders, read-only, comparison, pagination, deep]

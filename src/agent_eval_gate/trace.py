@@ -102,6 +102,11 @@ class Trace(BaseModel):
         "from before worlds had a size were all at the default.",
     )
     stop_reason: str | None = None
+    step_budget: int = Field(
+        default=12,
+        description="Turns the run was allowed, as the scenario declared. Traces from before "
+        "scenarios had a budget all ran at the default.",
+    )
     hit_step_limit: bool = Field(
         default=False,
         description="True when the loop was cut off, which is a failed run, not a pass.",

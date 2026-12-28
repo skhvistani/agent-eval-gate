@@ -8,6 +8,7 @@ from agent_eval_gate.report import render
 from agent_eval_gate.results import SuiteResult
 from agent_eval_gate.runner import load_suite, run_suite, trace_path
 from agent_eval_gate.scenarios.schema import Category, ExpectedChange, Scenario
+from agent_eval_gate.trace import Trace
 
 
 @pytest.fixture
@@ -499,3 +500,31 @@ async def test_rescore_recomputes_judge_free_layers_and_keeps_the_verdict(tmp_pa
     assert rescored.judge_model == "j" and rescored.rejudged_from == str(tmp_path / "a")
     reloaded = load_suite(tmp_path / "b" / "results.json")
     assert all(o.end_state for o in reloaded.outcomes) and reloaded.outcomes[0].facts is not False
+
+
+@pytest.mark.anyio
+async def test_the_scenario_turn_budget_is_what_the_runner_enforces(tmp_path):
+    """A scenario declares its turns; the runner passes them to the loop and the
+    trace records them, so a deep world can be given room and an old trace still
+    reads as the default."""
+    short = Scenario(
+        id="short",
+        seed=17,
+        task="loop",
+        category=Category.LOOKUP,
+        steps=2,
+    )
+    forever = {
+        "loop": [response([tool_block("t", "get_order", {"order_id": "ORD-1001"})], "tool_use")]
+    }
+    await run_suite(
+        [short],
+        model="fake",
+        judge_model=None,
+        k=1,
+        out_dir=tmp_path,
+        client=ScriptedClient(forever),
+    )
+    trace = Trace.model_validate_json(trace_path(tmp_path, "short", 0).read_text())
+    assert trace.hit_step_limit and trace.step_budget == 2
+    assert len(trace.steps) == 2

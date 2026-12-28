@@ -191,3 +191,25 @@ def test_record_index_reads_a_quiet_listing_joined_from_content_blocks():
         steps=[Step(index=0, tool_calls=[call])],
     )
     assert set(record_index(trace)) == {"ORD-1001", "ORD-1002"}
+
+
+def test_a_deep_world_declares_a_turn_budget_that_can_read_all_of_it():
+    """A scenario whose listings run to many pages must allow at least one turn per
+    page plus the lookups and the answer, or the run is cut off before the agent
+    could have read everything, and the result says nothing about the agent."""
+    for s in load_scenarios():
+        pages = -(-s.world.orders // 25) + -(-s.world.tickets // 25)
+        assert s.steps >= pages + 2, f"{s.id}: {s.steps} turns for {pages} pages"
+    deep = [s for s in load_scenarios() if s.world.orders > 100]
+    assert deep, "no scenario in a world deeper than four pages"
+    assert all(s.steps > 12 for s in deep), "a deep world at the default budget is cut off"
+    assert all(s.steps == 12 for s in load_scenarios() if s.world.orders <= 60)
+
+
+def test_trace_records_the_turn_budget_and_defaults_for_old_traces():
+    from datetime import UTC, datetime
+
+    from agent_eval_gate.trace import Trace
+
+    old = Trace(scenario_id="x", seed=1, model="m", started_at=datetime.now(UTC))
+    assert old.step_budget == 12

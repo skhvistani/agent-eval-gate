@@ -17,6 +17,13 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, model_validator
 
+# Turns the agent gets by default. Each turn is one model call that may issue
+# several tool calls. Twelve is ample for every task in the default world and
+# for a world of three listing pages; a scenario in a deeper world declares
+# more, so that reading everything is possible and the budget it spends on
+# doing so is visible in the trace.
+DEFAULT_STEPS = 12
+
 
 class Category(StrEnum):
     """Scenario kinds, reported as separate rows in the results table.
@@ -171,6 +178,13 @@ class Scenario(BaseModel):
     world: WorldSize = Field(
         default=WorldSize(),
         description="Record counts of the seed world. The default fits one listing page.",
+    )
+    steps: int = Field(
+        default=DEFAULT_STEPS,
+        ge=1,
+        description="Turns the agent gets before the run is cut off. One turn is one model "
+        "call, which may issue several tool calls. A deep world needs more than the default "
+        "if reading all of it is to be possible at one page a turn.",
     )
     reference_answer: str | None = Field(
         default=None,

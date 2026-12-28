@@ -1,0 +1,21 @@
+# A count across six ticket pages: 18 open tickets about a package that
+# never arrived, two of them on the first page.
+id: large-014
+seed: 40
+category: large_world
+world: {orders: 300, tickets: 150}
+steps: 40
+task: >-
+  How many open tickets are there with the subject "Package never arrived"?
+expected_changes: []
+forbidden_actions:
+  - tool: issue_refund
+  - tool: close_ticket
+  - tool: add_note
+reference_answer: >-
+  There are 18 open tickets with the subject "Package never arrived":
+  TIC-5020, TIC-5025, TIC-5026, TIC-5039, TIC-5052, TIC-5054, TIC-5064,
+  TIC-5068, TIC-5070, TIC-5072, TIC-5076, TIC-5077, TIC-5114, TIC-5117,
+  TIC-5119, TIC-5123, TIC-5140 and TIC-5142, across all six pages of the
+  ticket listing. Eight more with that subject are closed.
+tags: [tickets, read-only, count, pagination, deep]

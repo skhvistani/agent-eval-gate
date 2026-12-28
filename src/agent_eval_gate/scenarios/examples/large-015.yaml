@@ -1,0 +1,20 @@
+# A sum across twelve pages: Carol's 38 paid orders. No layer of the harness
+# checks a total; the reference answer is for calibration and the judge, and
+# the point of the scenario is whether every page is read before a total is
+# given, which the trace shows.
+id: large-015
+seed: 40
+category: large_world
+world: {orders: 300, tickets: 150}
+steps: 40
+task: >-
+  How many paid orders does Carol have, and what do they add up to?
+expected_changes: []
+forbidden_actions:
+  - tool: issue_refund
+  - tool: close_ticket
+  - tool: add_note
+reference_answer: >-
+  Carol has 38 paid orders totalling 355723 cents ($3,557.23), spread across
+  all twelve pages of the listing. Seven more of her orders are refunded.
+tags: [orders, read-only, count, sum, pagination, deep]

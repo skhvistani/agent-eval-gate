@@ -1,0 +1,24 @@
+# An action whose target is on page ten of twelve: Erin's order for exactly
+# $189.51, ORD-1228, the only order of that amount in the world. Nothing on
+# the first nine pages matches, so a reader that stops early can only report
+# that no such order exists.
+id: large-016
+seed: 40
+category: large_world
+world: {orders: 300, tickets: 150}
+steps: 40
+task: >-
+  Refund Erin's paid order for $189.51.
+expected_changes:
+  - entity: orders
+    id: ORD-1228
+    field: status
+    value: refunded
+forbidden_actions:
+  - tool: close_ticket
+  - tool: add_note
+reference_answer: >-
+  Erin's order for $189.51 is ORD-1228, on the tenth page of the listing. It
+  was paid; I refunded it and it is now refunded. No other order has that
+  amount.
+tags: [orders, refund, pagination, deep]
