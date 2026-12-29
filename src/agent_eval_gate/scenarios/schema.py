@@ -24,6 +24,14 @@ from pydantic import BaseModel, Field, NonNegativeInt, model_validator
 # doing so is visible in the trace.
 DEFAULT_STEPS = 12
 
+# Output tokens one model call may produce by default. The cap is the
+# scenario's to declare for the same reason the turn budget is: a run cut
+# off by it is a limit hit the scenario set, not a harness accident, and a
+# task whose answer is a long table can be given the room it needs. Two
+# deep-world runs of Dec 28 spent the whole default inside one tool call
+# that never closed and ended with no message.
+DEFAULT_MAX_TOKENS = 4096
+
 
 class Category(StrEnum):
     """Scenario kinds, reported as separate rows in the results table.
@@ -237,6 +245,13 @@ class Scenario(BaseModel):
         description="Turns the agent gets before the run is cut off. One turn is one model "
         "call, which may issue several tool calls. A deep world needs more than the default "
         "if reading all of it is to be possible at one page a turn.",
+    )
+    max_tokens: int = Field(
+        default=DEFAULT_MAX_TOKENS,
+        ge=1,
+        description="Output tokens one model call may produce. A call that hits the cap is "
+        "cut off, and the run fails as a limit hit. A task whose answer runs long declares "
+        "more.",
     )
     answer: AnswerKey | None = Field(
         default=None,

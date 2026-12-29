@@ -37,6 +37,12 @@ class RunOutcome(BaseModel):
         description="Answer-key check of the final message. None when the scenario declares "
         "no key. Gated on when it runs.",
     )
+    budget: bool = Field(
+        default=True,
+        description="False when the run hit its turn budget or output cap. Gated on. Results "
+        "from before the budget was a layer carry the default, which is right for every "
+        "run of theirs that was not already a failure.",
+    )
     passed: bool = Field(description="Every layer that ran passed.")
 
     error: str | None = Field(default=None, description="Harness failure, if any.")

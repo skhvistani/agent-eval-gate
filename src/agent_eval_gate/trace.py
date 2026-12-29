@@ -7,6 +7,7 @@ is the only thing a scorer is allowed to look at:
   - record facts       reads `initial_state` and `final_state`
   - trajectory rules   read `tool_calls` (names, arguments, duplicates)
   - answer key         reads `final_message` against the scenario's key
+  - budget check       reads `hit_step_limit` and the steps' `stop_reason`
   - faithfulness judge reads `final_message` against `tool_calls`
 
 Keeping it a pydantic model rather than loose dicts means a trace can be
@@ -45,6 +46,13 @@ class Step(BaseModel):
         description="Tool failures the scenario had the world inject, as declared.",
     )
     stop_reason: str | None = None
+    cut_off: str | None = Field(
+        default=None,
+        description="What the output cap interrupted, when `stop_reason` is max_tokens: "
+        "'text', or 'tool call <name>' for a call whose input never closed. The API "
+        "returns such a call with an empty input; the loop never runs it, so without "
+        "this the step would show nothing at all.",
+    )
     input_tokens: int = 0
     output_tokens: int = 0
     latency_ms: float = 0.0
@@ -112,6 +120,11 @@ class Trace(BaseModel):
         default=False,
         description="True when the loop was cut off, which is a failed run, not a pass.",
     )
+    token_budget: int = Field(
+        default=4096,
+        description="Output tokens one call was allowed, as the scenario declared. Traces "
+        "from before scenarios had a cap all ran at the default.",
+    )
     error: str | None = Field(
         default=None,
         description="Harness failure (network, crash). Distinct from an agent failure.",
@@ -130,3 +143,12 @@ class Trace(BaseModel):
     @property
     def output_tokens(self) -> int:
         return sum(step.output_tokens for step in self.steps)
+
+    @property
+    def hit_token_limit(self) -> bool:
+        """True when a call was cut off by the output cap.
+
+        Derived from the steps rather than stored, so a trace saved before
+        the cap was a declared budget reads the same way as a new one.
+        """
+        return any(step.stop_reason == "max_tokens" for step in self.steps)

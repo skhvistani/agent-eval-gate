@@ -33,12 +33,11 @@ from anthropic import AsyncAnthropic
 from mcp import ClientSession
 from mcp.client.stdio import StdioServerParameters, stdio_client
 
-from agent_eval_gate.scenarios.schema import DEFAULT_STEPS, WorldSize
+from agent_eval_gate.scenarios.schema import DEFAULT_MAX_TOKENS, DEFAULT_STEPS, WorldSize
 from agent_eval_gate.trace import Step, ToolCall, Trace
 from agent_eval_gate.worlds.faults import FaultPlan
 
 DEFAULT_MODEL = "claude-opus-5"
-DEFAULT_MAX_TOKENS = 4096
 DEFAULT_MAX_STEPS = DEFAULT_STEPS
 STATE_RESOURCE = "world://state"
 
@@ -55,6 +54,24 @@ Rules:
 you did not successfully perform.
 
 When you are done, reply with a short summary of exactly what you did."""
+
+
+def describe_cut(content) -> str:
+    """Name the content blocks of a max_tokens stop, the interrupted one first.
+
+    Every block in the turn is named, not just the one the cap fell in: a
+    complete tool call that preceded it is not run either, since the turn as
+    a whole was cut off, and a reader of the trace should see what was lost.
+    """
+    names = []
+    for block in content:
+        if block.type == "text":
+            names.append("text")
+        elif block.type == "tool_use":
+            names.append(f"tool call {block.name}")
+    if not names:
+        return "nothing readable"
+    return ", ".join(reversed(names))
 
 
 def describe_exception(exc: BaseException) -> str:
@@ -170,6 +187,7 @@ async def run_scenario(
         faults=[f.model_dump() for f in scenario.faults],
         world=scenario.world.model_dump(),
         step_budget=max_steps,
+        token_budget=max_tokens,
     )
     started = time.perf_counter()
 
@@ -200,6 +218,13 @@ async def run_scenario(
                     latency_ms=(time.perf_counter() - call_started) * 1000,
                 )
                 trace.stop_reason = response.stop_reason
+
+                if response.stop_reason == "max_tokens":
+                    # The cap fell inside a block. A tool call cut off this way
+                    # comes back with an empty input and is never run; record
+                    # what was interrupted, since the step otherwise shows
+                    # nothing, and end the run as a limit hit.
+                    step.cut_off = describe_cut(response.content)
 
                 if response.stop_reason != "tool_use":
                     trace.steps.append(step)

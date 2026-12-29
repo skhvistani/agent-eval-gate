@@ -1,12 +1,16 @@
 # A sum across twelve pages: Carol's 38 paid orders. The answer key checks
 # the count and the total; the trace shows whether every page was read
 # before they were given. At k = 5 Sonnet once gave 37 and $3,498.74 after
-# reading all twelve pages, which only the key and the judge saw.
+# reading all twelve pages, which only the key and the judge saw, and twice
+# spent the default output cap inside one tool call that never closed. The
+# cap here is twice the default, room for a 38-row table, so a run cut off
+# at it is the agent's failure to finish and not a budget it could not fit.
 id: large-015
 seed: 40
 category: large_world
 world: {orders: 300, tickets: 150}
 steps: 40
+max_tokens: 8192
 task: >-
   How many paid orders does Carol have, and what do they add up to?
 expected_changes: []

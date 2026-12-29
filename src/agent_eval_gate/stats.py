@@ -113,6 +113,7 @@ def per_layer(outcomes: list[RunOutcome]) -> dict[str, Estimate]:
     layers: dict[str, Callable[[RunOutcome], bool | None]] = {
         "end_state": lambda o: o.end_state,
         "trajectory": lambda o: o.trajectory,
+        "budget": lambda o: o.budget,
         "answer_key": lambda o: o.answer,
         "faithfulness": lambda o: o.faithfulness,
         "record_facts": lambda o: o.facts,

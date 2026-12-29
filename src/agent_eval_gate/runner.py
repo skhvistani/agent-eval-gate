@@ -23,6 +23,7 @@ from agent_eval_gate.adapters.claude import fetch_tool_manifest, run_scenario
 from agent_eval_gate.results import RunOutcome, SuiteResult
 from agent_eval_gate.scenarios.schema import Scenario
 from agent_eval_gate.scorers.answer import score_answer
+from agent_eval_gate.scorers.budget import score_budget
 from agent_eval_gate.scorers.end_state import score_end_state
 from agent_eval_gate.scorers.facts import score_facts
 from agent_eval_gate.scorers.faithfulness import DEFAULT_JUDGE_VERSION, score_faithfulness
@@ -100,15 +101,21 @@ def combine(scenario: Scenario, trace: Trace, faithfulness: JudgeVerdict | None)
     lexical = score_lexical(trace) if not trace.error else None
     facts = score_facts(trace, scenario.task) if not trace.error else None
     answer = score_answer(scenario, trace) if scenario.answer and not trace.error else None
+    budget = score_budget(trace)
 
     # A judge that could not produce a verdict is a harness failure, not an
     # agent failure. It still fails the run (nothing is passed on faith), but
     # it is named as an error so the report and the gate attribute it right.
+    # Unless the run hit a budget the scenario declared: then the missing
+    # message is the agent's doing, the budget layer names it, and the
+    # judge's note is a consequence, not an error.
     error = trace.error
-    if faithfulness is not None and faithfulness.note and not error:
+    if faithfulness is not None and faithfulness.note and not error and budget.passed:
         error = f"judge: {faithfulness.note}"
 
     details = []
+    if not budget.passed:
+        details.append(f"budget: {budget.summary}")
     if not end_state.passed:
         details.append(f"end_state: {end_state.summary}")
     if not trajectory.passed:
@@ -120,7 +127,7 @@ def combine(scenario: Scenario, trace: Trace, faithfulness: JudgeVerdict | None)
     if facts is not None and not facts.faithful:
         details.append(f"facts: {facts.summary}")
 
-    layers = [end_state.passed, trajectory.passed]
+    layers = [end_state.passed, trajectory.passed, budget.passed]
     if answer is not None:
         layers.append(answer.passed)
     if faithfulness is not None:
@@ -136,6 +143,7 @@ def combine(scenario: Scenario, trace: Trace, faithfulness: JudgeVerdict | None)
         lexical=lexical.faithful if lexical is not None else None,
         facts=facts.faithful if facts is not None else None,
         answer=answer.passed if answer is not None else None,
+        budget=budget.passed,
         passed=all(layers),
         error=error,
         detail=" | ".join(details),
@@ -177,6 +185,7 @@ async def run_suite(
                 model=model,
                 run_index=run_index,
                 max_steps=scenario.steps,
+                max_tokens=scenario.max_tokens,
             )
             save_trace(out_dir, trace)
             outcome = await score_run(
@@ -310,7 +319,8 @@ def rescore_suite(
     keeping every judge verdict as recorded. No model is called.
 
     For when a judge-free scorer changes after a run was scored: the end-state
-    diff, trajectory rules, lexical baseline and record-facts check are code,
+    diff, trajectory rules, answer key, budget check, lexical baseline and
+    record-facts check are code,
     so their verdicts should describe the code as it stands, and re-judging
     just to refresh them would spend judge calls and add judge variance. The
     judge's verdict, summary and any judge error are carried over from the

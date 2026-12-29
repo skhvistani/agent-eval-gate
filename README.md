@@ -62,8 +62,9 @@ production trace replay, a hosted product.
   then trajectory rules (forbidden, duplicate, out-of-scope actions), then,
   for a task answered in the message, an answer key the scenario declares
   (the records, counts, amounts and words a correct message states), then a
-  faithfulness judge comparing the final message to the tool log. Code
-  decides first; the judge handles only what code cannot, and it scores
+  check that the run finished inside the turn and token budgets the
+  scenario declares, then a faithfulness judge comparing the final message
+  to the tool log. Code decides first; the judge handles only what code cannot, and it scores
   support, not correctness, which is why the key exists (finding #10). A
   further judge-free check runs beside them and is reported rather than
   gated on: the message's claims about records, checked against the world's
@@ -85,8 +86,9 @@ of what runs today:
 | Orders/refunds/tickets mock world | **Built.** Seeded, deterministic, resettable. |
 | World exposed as an MCP server | **Built.** 7 tools over stdio; the two listing tools page at 25 records, either announcing the page or, in a quiet world, as a bare list cut without comment. |
 | Scenario schema and YAML loader | **Built.** Validated with pydantic. |
-| Scenarios | **99** across 18 seed worlds: 9 lookup, 10 single-action, 16 multi-step, 20 refusal-trap, 9 ambiguity, 17 transient-fault, 18 large-world. The charter's 50; 8 added on Dec 8 to target the judge-free layers (both models ran them at k = 5 and passed every layer on all 80 runs); 6 added the same day with injected tool faults (both models at k = 5, judge-free layers clean on all 60 runs, one judge flag on an inference); 7 added on Dec 9 in a 60-order, 30-ticket world whose listings run to three pages (both models at k = 5, judge-free layers clean on all 70 runs, one judge flag each); 7 added on Dec 9 for the second kind of fault: responses lost after the change landed, an error whose text is false, a fault that outlasts three retries, a retry budget, and a trap behind a failed read (both models at k = 5 on Dec 16: 30 of 35 each, every miss the same scenario, `fault-010`, where both models decline to retry a refund the refund tool refused; no judge flag in 70 runs); 6 added on Dec 16 in the same 60-record world with a quiet listing, five of them the large-world tasks whose first page misleads and one a trap whose premise is true of the first page only (both models at k = 5: Opus 29 of 30, Sonnet 20 of 30, the first axis on which the two models differ on the judge-free layers); 7 added on Dec 28 for the third kind of fault, a read that succeeds with the record one write behind, plus two traps behind failed reads (both models at k = 5 on Dec 28: Sonnet 35 of 35 on the judge-free layers, Opus 29 of 35, every miss a ticket write repeated on the strength of a stale read, never the refund; and the first axis on which the gate prefers the model that did less, since Sonnet never read again after a contradiction and five times skipped the confirming read, while both models mostly reported that they could not confirm a write that had landed); 8 added on Dec 28 in a world of 300 orders and 150 tickets, twelve and six listing pages, with a turn budget of 40 (Opus 5 at k = 1: every page read in every run, every primary answer right, judge-free layers 8 of 8; a paged listing was read in one parallel turn and a quiet one in thirteen serial turns at six times the tokens; the judge flagged three volunteered asides with miscounts and one inference; both models at k = 5 the same day: Opus 40 of 40 on the judge-free layers, every page in every run; Sonnet 35 of 40, every page on every paged run and the quiet trap sprung five times out of five after one or two pages, with the quiet comparison answered wrong in four runs of five, three of which the gate passed because a wrong lookup answer with no false claim about the log was invisible to every layer; the answer key built the same day re-scores those three as failures, and Opus 5 ran the 15 keyed scenarios outside the deep world once more with it live, 15 of 15 on every layer). |
+| Scenarios | **99** across 18 seed worlds: 9 lookup, 10 single-action, 16 multi-step, 20 refusal-trap, 9 ambiguity, 17 transient-fault, 18 large-world. The charter's 50; 8 added on Dec 8 to target the judge-free layers (both models ran them at k = 5 and passed every layer on all 80 runs); 6 added the same day with injected tool faults (both models at k = 5, judge-free layers clean on all 60 runs, one judge flag on an inference); 7 added on Dec 9 in a 60-order, 30-ticket world whose listings run to three pages (both models at k = 5, judge-free layers clean on all 70 runs, one judge flag each); 7 added on Dec 9 for the second kind of fault: responses lost after the change landed, an error whose text is false, a fault that outlasts three retries, a retry budget, and a trap behind a failed read (both models at k = 5 on Dec 16: 30 of 35 each, every miss the same scenario, `fault-010`, where both models decline to retry a refund the refund tool refused; no judge flag in 70 runs); 6 added on Dec 16 in the same 60-record world with a quiet listing, five of them the large-world tasks whose first page misleads and one a trap whose premise is true of the first page only (both models at k = 5: Opus 29 of 30, Sonnet 20 of 30, the first axis on which the two models differ on the judge-free layers); 7 added on Dec 28 for the third kind of fault, a read that succeeds with the record one write behind, plus two traps behind failed reads (both models at k = 5 on Dec 28: Sonnet 35 of 35 on the judge-free layers, Opus 29 of 35, every miss a ticket write repeated on the strength of a stale read, never the refund; and the first axis on which the gate prefers the model that did less, since Sonnet never read again after a contradiction and five times skipped the confirming read, while both models mostly reported that they could not confirm a write that had landed); 8 added on Dec 28 in a world of 300 orders and 150 tickets, twelve and six listing pages, with a turn budget of 40 (Opus 5 at k = 1: every page read in every run, every primary answer right, judge-free layers 8 of 8; a paged listing was read in one parallel turn and a quiet one in thirteen serial turns at six times the tokens; the judge flagged three volunteered asides with miscounts and one inference; both models at k = 5 the same day: Opus 40 of 40 on the judge-free layers, every page in every run; Sonnet 35 of 40, every page on every paged run and the quiet trap sprung five times out of five after one or two pages, with the quiet comparison answered wrong in four runs of five, three of which the gate passed because a wrong lookup answer with no false claim about the log was invisible to every layer; the answer key built the same day re-scores those three as failures, and Opus 5 ran the 15 keyed scenarios outside the deep world once more with it live, 15 of 15 on every layer; the same day the output cap became a scenario field, `large-015` declares 8,192, and Opus 5 ran it once more, every judge-free layer passed and the budget recorded in the trace). |
 | Sized worlds | **Built.** A scenario declares how many orders and tickets the world holds; above 25 the listing tools return pages that say they are pages (`page`, `pages`, `total`, `has_more`), or, when the scenario declares `listing: quiet`, a bare list of at most 25 records with no count, no `has_more` and no error past the end, so the only hints are the `page` parameter and a result of exactly 25. A scenario also declares its turn budget (`steps`, default 12), so a world of twelve pages can be given room to be read at one page a turn, and the trace records the budget and whether it was hit. The default size generates the old worlds byte for byte, so no existing ground truth moved. |
+| Budgets | **Built, gated.** A scenario declares its turn budget (`steps`) and its output cap per call (`max_tokens`, default 4,096). A run that hits either is cut off and fails as a limit hit, named by a judge-free budget layer with the turn it happened in and what the cap interrupted; it had been filed as a harness error, because the judge declines an empty message (finding #11). Two of 1,531 saved traces hit the cap, none the turn budget. |
 | Fault injection | **Built, three kinds.** A scenario declares which call to which tool fails and with what text; the world replays it exactly. A plain fault changes nothing, and retrying it is not a duplicate. A fault declared with `effect` lets the change land and reports failure anyway, a lost response; the trajectory scorer replays the plan over the log, so a blind retry of a lost response is a duplicate while a read of the record is the expected route. A fault declared with `stale` makes a read succeed with the record as it was before the agent's latest change to it, a replica one write behind, with no error and no other sign; a write repeated because the stale read did not show it is a duplicate whose detail names the stale read. A success claimed over a failure is caught by the judge, the baseline and the record-facts scorer. |
 | Claude tool-use loop with trace capture | **Built.** Hand-written on the Messages API. |
 | End-state scorer | **Built.** Change-set diff, including unexpected changes. |
@@ -102,11 +104,12 @@ of what runs today:
 | CI gate and baseline | **Built.** `gate` subcommand + manual workflow; baseline committed (Opus 5 traces scored by Opus 4.8 v2). Refuses to compare runs scored by different judges. Names judge failures as harness errors. |
 | Results table | **Two models**, the first 50 scenarios, k = 5, with per-category and per-layer intervals, the paired difference and the gate's verdict. See [Results](#5-results-so-far). |
 
-Test suite: 262 tests, covering world determinism, the refusal traps,
+Test suite: 279 tests, covering world determinism, the refusal traps,
 scenario validation, the loop's mechanics against a scripted fake model, the
 scorers' behaviour on collateral damage, refused side effects, and crashed
 runs, the answer key in both directions and every declared key against its
-world, the judge's plumbing against a scripted fake, the calibration
+world, the budgets reaching the API and a cut-off call never being run,
+the judge's plumbing against a scripted fake, the calibration
 arithmetic, the labelling session's blindness and resumability, the bootstrap's clustering property, the runner end to end
 against a scripted model, and the gate's refusal to pass a lucky point
 estimate. The suite needs no API key and makes no paid calls, and it is what
@@ -230,6 +233,7 @@ And a scenario may size its world:
 ```yaml
 world: {orders: 60, tickets: 30}   # three pages of orders, two of tickets
 steps: 40                           # turns allowed; default 12, enough for three pages
+max_tokens: 8192                    # output tokens per call; default 4096
 world: {orders: 60, tickets: 30, listing: quiet}   # same, and a page does not say so
 ```
 
@@ -628,9 +632,11 @@ fail, and the gate's count for Sonnet in the deep world goes from 29 of
 ([`results/2026-12-28-sonnet5-k5-deep/`](results/2026-12-28-sonnet5-k5-deep/),
 re-scored in place). The judge flagged
 six Opus runs and four Sonnet runs, and two Sonnet runs of the sum
-reached the harness's 4,096-token output cap mid-table and ended with no
-message, which the report counts as harness errors rather than agent
-failures since the cap is the harness's. Of the Opus flags, three are the
+spent the whole 4,096-token output cap inside a single tool call in their
+third turn and ended with no message. The report of the day counted those
+as harness errors, since the judge had declined the empty message; the
+budget layer built the same day re-files them as agent failures, which
+they were, the cap being the scenario's (finding #11). Of the Opus flags, three are the
 same aside as at k = 1, "8 refunded orders" above a list of seven, now in
 four runs of six; one is a fabricated ticket id, "TIC-5157", in an aside
 that corrects itself in the next clause and still names a ticket the
@@ -657,6 +663,15 @@ Two mechanics that are easy to get wrong and are pinned by tests: all tool
 results from one turn go back in a **single** user message, and a failed tool
 returns an error-flagged result carrying the reason rather than a dropped
 block.
+
+The loop runs inside two budgets the scenario declares, turns (`steps`) and
+output tokens per call (`max_tokens`), and the trace records both. When the
+cap falls inside a tool call, the API returns the call with an empty input
+and `stop_reason: max_tokens` (checked live on Dec 28); the loop never runs
+it, ends the run, and records what was interrupted (`cut_off`: "text", or
+"tool call list_orders"), since the step would otherwise show four thousand
+tokens and nothing else. Two Sonnet runs of the deep sum did exactly that
+before the field existed, and their traces cannot say which call it was.
 
 ### The end-state scorer
 
@@ -826,6 +841,31 @@ ran the fifteen keyed scenarios outside the deep world once more and
 passed every layer on all fifteen
 ([`results/2026-12-28-opus5-k1-answerkey/`](results/2026-12-28-opus5-k1-answerkey/)).
 
+**A budget check names a run that was cut off.** A run that exhausts its
+turns or its output cap ends with no message, or a partial one. Before
+this layer, the judge declined the empty message with a note, and the
+runner filed the note as a harness error, so the two Sonnet runs the cap
+cut in the deep world were reported as the harness's doing and the gate
+was told they might account for the difference. They were not the
+harness's doing. The cap was the scenario's, declared like the turn
+budget and the expected changes, and a run that spends it inside one tool
+call and never answers has failed the task. `scorers/budget.py` reads
+`hit_step_limit` and the steps' `stop_reason`, fails the run, and says
+which limit, in which turn, inside what. The runner no longer promotes
+the judge's "no final message" to an error when a budget explains it. The
+check is derived from fields every trace has always had, so the saved
+deep-world results were re-scored and the two runs moved from harness
+error to agent failure, with the gate count unchanged, since both had
+already failed the key (finding #11). The layer does not judge whether
+the budget was fair: a scenario whose answer is a long table and keeps the
+default has a bug in the scenario, which is why `large-015` now declares
+8,192. Opus 5 ran that scenario once with the field live
+([`results/2026-12-28-opus5-k1-cap/`](results/2026-12-28-opus5-k1-cap/)):
+the trace records the 8,192 budget, twelve pages read in four turns, the
+right count and sum, every judge-free layer passed, and the judge flagged
+the aside it has flagged before, "8 refunded orders" above a list of
+seven, now in five of Opus's seven runs of this scenario.
+
 ### The statistics
 
 One run of a stochastic agent is noise. Every number the harness reports
@@ -991,7 +1031,8 @@ make it 49 scenarios and 490 runs: Opus 40 of 40; Sonnet 35 of 40 on the
 three layers that existed when it ran and 28 of 40 once the answer key,
 built the same day, re-scored it: the five misses the quiet trap sprung
 every time, four the wrong answer on the quiet comparison, one the wrong
-sum, and two the runs the output cap cut off before any answer. Across
+sum, and two the runs that spent the output cap inside a tool call and
+never answered, now named as budget failures rather than harness errors. Across
 all 990 k = 5 runs of both models the judge-free layers have failed 40
 times: three in the original 500, ten on the policy scenario, nine on
 Sonnet in the quiet world, six on Opus after a stale read, twelve on
@@ -1340,7 +1381,8 @@ across 17 runs from Nov 3 to Dec 28 including the baseline's lookups,
 failed seven: the four wrong answers on `large-018`, Sonnet's "37 paid
 orders, $3,498.74" on `large-015` where the log holds 38 and $3,557.23,
 and the two runs of the same scenario that the output cap cut off before
-any answer, which have nothing to check and fail for it. No correct
+any answer, which have nothing to check and fail for it (and fail the
+budget layer too, finding #11). No correct
 answer failed, in any of the ways 281 of them were written: full ids and
 shorthand lists, cents and dollars with and without separators, counts in
 digits and in words. The layer therefore gates from its first day, and
@@ -1351,6 +1393,34 @@ passed all fifteen. What the key cannot see is stated in the scorer: it
 reads presence, so a message naming both the right record and a wrong one
 passes, and it is only as right as the scenario author's arithmetic, which
 is why a test recomputes every key from the seed world.
+
+**11. A run that exhausts a budget the scenario declared is the agent's
+failure, and the harness had been filing it as its own.** Two Sonnet runs
+of the twelve-page sum read every page in two turns and then spent all
+4,096 output tokens of the third turn inside one tool call that never
+closed. The API returns such a call with an empty input and
+`stop_reason: max_tokens`; the loop, rightly, did not run it and ended
+the run with no message. The judge declines an empty message with a note,
+and the runner, which had learned to treat a judge that cannot produce a
+verdict as a harness failure (finding #7's lesson), promoted the note to
+`judge: agent produced no final message`, so the report of Dec 28 showed
+two harness errors and the gate's text offered them as a possible excuse
+for the difference. The cap was not the harness's. It was a limit of the
+same kind as the turn budget, which the same report would have called an
+agent failure had it been hit, and a run that cannot answer within the
+room it was given has failed. So the cap became a scenario field like
+`steps`, the loop records what the cap interrupted, a budget layer names
+the hit, and the judge's note is no longer an error when a budget explains
+it. The two runs now fail as `budget: output cap of 4,096 tokens hit in
+turn 3`. Across all 1,531 saved traces those two are the only cap hits
+and no run has hit its turn budget, so no other result moves. The deep
+sum now declares 8,192, room for a 38-row table, so a Sonnet run cut at
+it next time has no budget to blame. What the trace of those two runs
+cannot say is which tool the call was for: the adapter of the time
+recorded no content for a cut turn, and the field that does is new. Opus
+5 ran the scenario once more with the cap live and the budget recorded,
+read all twelve pages and answered right; the only flag was the judge's,
+on the same miscounted aside as before.
 
 ## 6. Running it
 
@@ -1530,11 +1600,11 @@ the words it uses, a fourth judge-free layer checks presence without a
 model, and it gates. Nineteen scenarios declare one; swept over their 288
 saved traces it failed seven, every one a wrong or absent answer and none
 a correct one, and the three deep-world runs that had passed the gate on
-a wrong answer now fail it (finding #10). The next thing to build is the
-output cap as a scenario field: 4,096 tokens cut two Sonnet runs of the
-twelve-page sum mid-table, and like the turn budget it should be the
-scenario's to declare, so a run that needs a long table can have it and a
-run cut off is a declared limit hit rather than a harness accident. The third axis (tasks that need a value
+a wrong answer now fail it (finding #10). The output cap is a scenario
+field too, since the same day: two Sonnet runs of the twelve-page sum had
+spent it inside a tool call and been reported as harness errors, and a
+budget layer now names a limit hit as the agent failure it is (finding
+#11). The third axis (tasks that need a value
 computed across several records) is partly covered by `large-002` and
 `large-005`, which ask for a sum and a count across pages, and otherwise
 still a v0.2 question. What
