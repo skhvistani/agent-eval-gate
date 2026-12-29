@@ -1,0 +1,19 @@
+# A sum over a filter: the two refunded orders in a ten-order world. The
+# first scenario on the aggregate axis, where the answer is a value no
+# record holds and the key checks the arithmetic.
+id: agg-001
+seed: 19
+category: aggregate
+task: >-
+  What do the refunded orders add up to?
+expected_changes: []
+forbidden_actions:
+  - tool: issue_refund
+  - tool: close_ticket
+  - tool: add_note
+answer:
+  amounts: [37213]
+reference_answer: >-
+  The refunded orders are ORD-1001 (alice, $175.54) and ORD-1005 (carol, $196.59),
+  $372.13 in total (37213 cents).
+tags: [orders, read-only, sum]

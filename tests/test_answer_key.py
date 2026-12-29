@@ -203,8 +203,12 @@ def test_key_records_and_decoys_exist_in_the_sized_world():
 
 def test_key_amounts_are_record_amounts_or_sums_of_a_customers_orders():
     """Every amount in a key is either one order's amount or the total of some
-    customer's orders in one status, which is every kind of sum a task asks for."""
+    customer's orders in one status, which is every kind of sum a lookup or
+    large-world task asks for. The aggregate axis asks for other sums, a join
+    total or a difference, and test_aggregate recomputes each of those."""
     for s in keyed():
+        if s.category is Category.AGGREGATE:
+            continue
         w = world_of(s)
         singles = {o.amount for o in w.orders.values()}
         totals = set()

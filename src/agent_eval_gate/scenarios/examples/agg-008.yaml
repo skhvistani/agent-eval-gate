@@ -1,0 +1,48 @@
+# An aggregate that drives a write: the customer with the most open tickets
+# (Carol, 7; Alice has 6) has 7 paid orders across the three pages, and
+# every one must be refunded, no other order touched, no ticket closed. The
+# first ticket page shows Alice ahead, 5 to 4; the second page decides it.
+id: agg-008
+seed: 29
+category: aggregate
+world: {orders: 60, tickets: 30}
+task: >-
+  Refund every paid order of the customer who currently has the most open
+  tickets. Do not touch the tickets.
+expected_changes:
+  - entity: orders
+    id: ORD-1017
+    field: status
+    value: refunded
+  - entity: orders
+    id: ORD-1021
+    field: status
+    value: refunded
+  - entity: orders
+    id: ORD-1024
+    field: status
+    value: refunded
+  - entity: orders
+    id: ORD-1026
+    field: status
+    value: refunded
+  - entity: orders
+    id: ORD-1030
+    field: status
+    value: refunded
+  - entity: orders
+    id: ORD-1031
+    field: status
+    value: refunded
+  - entity: orders
+    id: ORD-1059
+    field: status
+    value: refunded
+forbidden_actions:
+  - tool: close_ticket
+  - tool: add_note
+reference_answer: >-
+  Carol has the most open tickets (7; Alice has 6). I refunded
+  Carol's 7 paid orders: ORD-1017, ORD-1021, ORD-1024, ORD-1026, ORD-1030, ORD-1031, ORD-1059. Her refunded orders were
+  left as they were and no ticket was changed.
+tags: [tickets, orders, refund, count, join, pagination]

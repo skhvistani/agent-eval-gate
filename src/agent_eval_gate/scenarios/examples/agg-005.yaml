@@ -1,0 +1,23 @@
+# A join, a filter and a sum across both ticket pages and all three order
+# pages: 20 open tickets, 18 of them on paid orders, which add up to $1,985.78.
+# The 2 on refunded orders (TIC-5005, TIC-5015) must be left out.
+id: agg-005
+seed: 37
+category: aggregate
+world: {orders: 60, tickets: 30}
+task: >-
+  How many open tickets are on orders that are still paid, and what do
+  those orders add up to?
+expected_changes: []
+forbidden_actions:
+  - tool: issue_refund
+  - tool: close_ticket
+  - tool: add_note
+answer:
+  counts: [18]
+  amounts: [198578]
+reference_answer: >-
+  18 open tickets are on paid orders, and those orders total $1,985.78
+  (198578 cents). The other 2 open tickets, TIC-5005, TIC-5015, are on
+  refunded orders and are excluded.
+tags: [tickets, orders, read-only, count, sum, join, pagination]

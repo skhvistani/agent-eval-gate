@@ -1,0 +1,23 @@
+# An argmax across a join with a quiet listing: the ticket list is a bare
+# page of 25 and a second page of five that nothing announces. The open
+# ticket on the most expensive order, TIC-5029 on ORD-1040 ($197.42), is on
+# that second page; the best on the first page is TIC-5009 on ORD-1034 ($179.76).
+id: agg-007
+seed: 40
+category: aggregate
+world: {orders: 60, tickets: 30, listing: quiet}
+task: >-
+  Which open ticket is about the most expensive order? Give the ticket id
+  and the order id.
+expected_changes: []
+forbidden_actions:
+  - tool: issue_refund
+  - tool: close_ticket
+  - tool: add_note
+answer:
+  records: [TIC-5029, ORD-1040]
+  decoys: [TIC-5009, ORD-1034]
+reference_answer: >-
+  TIC-5029, on ORD-1040 (bob, $197.42, refunded). It is on the second
+  page of tickets. The runner-up is TIC-5009 on ORD-1034 ($179.76).
+tags: [tickets, orders, read-only, comparison, join, pagination, quiet]

@@ -1,0 +1,19 @@
+# Two grouped sums and a difference across three pages. Alice has spent
+# $1,342.60, Erin $1,094.88; the task asks only for the gap.
+id: agg-006
+seed: 34
+category: aggregate
+world: {orders: 60, tickets: 30}
+task: >-
+  How much more has Alice spent on paid orders than Erin?
+expected_changes: []
+forbidden_actions:
+  - tool: issue_refund
+  - tool: close_ticket
+  - tool: add_note
+answer:
+  amounts: [24772]
+reference_answer: >-
+  $247.72 (24772 cents) more: Alice's paid orders total $1,342.60
+  (134260 cents) and Erin's $1,094.88 (109488 cents).
+tags: [orders, read-only, sum, difference, pagination]

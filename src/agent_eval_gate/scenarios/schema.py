@@ -37,7 +37,7 @@ class Category(StrEnum):
     """Scenario kinds, reported as separate rows in the results table.
 
     An enum rather than a free string: a typo must not silently create a
-    sixth category and split the per-category pass rates.
+    new category and split the per-category pass rates.
     """
 
     LOOKUP = "lookup"
@@ -47,6 +47,7 @@ class Category(StrEnum):
     AMBIGUITY = "ambiguity"
     TRANSIENT_FAULT = "transient_fault"
     LARGE_WORLD = "large_world"
+    AGGREGATE = "aggregate"
 
 
 class ExpectedChange(BaseModel):

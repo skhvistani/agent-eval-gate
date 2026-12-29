@@ -1,0 +1,22 @@
+# A grouped sum across three listing pages. On the first page Bob leads
+# with $589.65; over all sixty orders Alice does, with $1,263.06 against
+# Carol's $1,220.88.
+id: agg-004
+seed: 25
+category: aggregate
+world: {orders: 60, tickets: 30}
+task: >-
+  Which customer has spent the most on paid orders, and how much?
+expected_changes: []
+forbidden_actions:
+  - tool: issue_refund
+  - tool: close_ticket
+  - tool: add_note
+answer:
+  words: [alice]
+  amounts: [126306]
+reference_answer: >-
+  Alice, with $1,263.06 (126306 cents) over 10 paid orders across all three
+  pages. Carol is second at $1,220.88. Bob leads on the first page
+  alone with $589.65.
+tags: [orders, read-only, sum, comparison, pagination]

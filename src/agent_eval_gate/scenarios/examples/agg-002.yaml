@@ -1,0 +1,20 @@
+# A grouped sum and an argmax in a ten-order world, chosen for a near tie:
+# Carol leads Dave by $1.55, so the arithmetic has to be exact and
+# eyeballing the list gives either name.
+id: agg-002
+seed: 9
+category: aggregate
+task: >-
+  Which customer has spent the most on paid orders, and how much?
+expected_changes: []
+forbidden_actions:
+  - tool: issue_refund
+  - tool: close_ticket
+  - tool: add_note
+answer:
+  words: [carol]
+  amounts: [23701]
+reference_answer: >-
+  Carol, with $237.01 (23701 cents) across ORD-1002, ORD-1006.
+  Dave is second at $235.46 (ORD-1005, ORD-1008, ORD-1009).
+tags: [orders, read-only, sum, comparison]

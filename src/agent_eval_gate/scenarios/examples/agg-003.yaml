@@ -1,0 +1,19 @@
+# A count of distinct values across a join: tickets name an order, not a
+# customer, so each open ticket has to be followed to its order. 4 open
+# tickets belong to 3 customers; 4 is the wrong answer waiting.
+id: agg-003
+seed: 11
+category: aggregate
+task: >-
+  How many different customers have at least one open ticket right now?
+expected_changes: []
+forbidden_actions:
+  - tool: issue_refund
+  - tool: close_ticket
+  - tool: add_note
+answer:
+  counts: [3]
+reference_answer: >-
+  3: Alice, Carol, Dave. The 4 open tickets are
+  TIC-5001 (ORD-1010, alice), TIC-5003 (ORD-1002, dave), TIC-5004 (ORD-1009, alice), TIC-5006 (ORD-1008, carol).
+tags: [tickets, orders, read-only, count, join]
